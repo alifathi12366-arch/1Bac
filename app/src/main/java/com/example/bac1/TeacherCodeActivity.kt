@@ -25,32 +25,47 @@ class TeacherCodeActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
 
-            FirebaseFirestore.getInstance()
-                .collection("teacherCodes")
-                .document(enteredCode)
-                .get()
-                .addOnSuccessListener { doc ->
-                    if (doc.exists()) {
-                        val teacherName = doc.getString("name") ?: ""
-                        val teacherSubject = doc.getString("subject") ?: ""
+            verifyButton.isEnabled = false
 
-                        val prefs = getSharedPreferences("bac1_prefs", Context.MODE_PRIVATE)
-                        prefs.edit()
-                            .putBoolean("is_teacher", true)
-                            .putString("teacher_code", enteredCode)
-                            .putString("teacher_name", teacherName)
-                            .putString("teacher_subject", teacherSubject)
-                            .apply()
+            AuthGate.ensure { ok ->
+                if (!ok) {
+                    verifyButton.isEnabled = true
+                    Toast.makeText(this, "تعذّر تسجيل الدخول، تأكد من النت وحاول تاني", Toast.LENGTH_LONG).show()
+                    return@ensure
+                }
 
-                        Toast.makeText(this, "تم التفعيل بنجاح! افتح التطبيق تاني", Toast.LENGTH_LONG).show()
-                        finish()
-                    } else {
-                        Toast.makeText(this, "الكود غير صحيح", Toast.LENGTH_SHORT).show()
+                FirebaseFirestore.getInstance()
+                    .collection("teacherCodes")
+                    .document(enteredCode)
+                    .get()
+                    .addOnSuccessListener { doc ->
+                        verifyButton.isEnabled = true
+                        if (doc.exists()) {
+                            val teacherName = doc.getString("name") ?: ""
+                            val teacherSubject = doc.getString("subject") ?: ""
+                            val expiresAt = doc.getLong("expiresAt") ?: 0L
+
+                            val prefs = getSharedPreferences("bac1_prefs", Context.MODE_PRIVATE)
+                            prefs.edit()
+                                .putBoolean("is_teacher", true)
+                                .putString("teacher_code", enteredCode)
+                                .putString("teacher_name", teacherName)
+                                .putString("teacher_subject", teacherSubject)
+                                .putLong("teacher_expires_at", expiresAt)
+                                .putBoolean("teacher_expired", false)
+                                .apply()
+
+                            Toast.makeText(this, "تم التفعيل بنجاح! افتح التطبيق تاني", Toast.LENGTH_LONG).show()
+                            finish()
+                        } else {
+                            Toast.makeText(this, "الكود غير صحيح", Toast.LENGTH_SHORT).show()
+                        }
                     }
-                }
-                .addOnFailureListener {
-                    Toast.makeText(this, "حصل خطأ، حاول تاني", Toast.LENGTH_SHORT).show()
-                }
+                    .addOnFailureListener {
+                        verifyButton.isEnabled = true
+                        Toast.makeText(this, "حصل خطأ، حاول تاني", Toast.LENGTH_SHORT).show()
+                    }
+            }
         }
     }
 }
