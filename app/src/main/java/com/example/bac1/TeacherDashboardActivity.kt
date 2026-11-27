@@ -6,26 +6,31 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.TextViewCompat
 import com.google.firebase.firestore.AggregateSource
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import java.net.URLEncoder
 import java.util.Locale
 
 class TeacherDashboardActivity : AppCompatActivity() {
-
 
     private lateinit var sheet: Bitmap
     private lateinit var grid: LinearLayout
@@ -37,6 +42,8 @@ class TeacherDashboardActivity : AppCompatActivity() {
     private lateinit var tvAttendance: TextView
     private lateinit var tvRating: TextView
     private lateinit var tvRatingLabel: TextView
+
+    private var expiredDialog: AlertDialog? = null
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -109,6 +116,182 @@ class TeacherDashboardActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshInfo()
+        checkSubscription()
+    }
+
+    // ---------- التحقق من الاشتراك بوقت السيرفر ----------
+    private fun checkSubscription() {
+        val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
+        val code = prefs.getString("teacher_code", "") ?: ""
+        val name = prefs.getString("teacher_name", "") ?: ""
+        if (code.isEmpty()) return
+
+        // فحص الكاش فوراً لو انتهى سابقاً عشان ما يلحقش يضغط حاجة قبل رد السيرفر
+        if (prefs.getBoolean("teacher_expired", false)) {
+            showExpiredDialog(name, code)
+        }
+
+        val db = FirebaseFirestore.getInstance()
+        val clockRef = db.collection("serverClock").document("ping_$code")
+
+        // الحصول على وقت السيرفر الحقيقي لمنع التلاعب بساعة الجهاز
+        clockRef.set(mapOf("ts" to FieldValue.serverTimestamp()))
+            .addOnSuccessListener {
+                clockRef.get().addOnSuccessListener { clockSnap ->
+                    val serverNow = clockSnap.getTimestamp("ts")?.toDate()?.time
+                        ?: System.currentTimeMillis()
+                    verifyCodeExpiry(db, prefs, code, name, serverNow)
+                }.addOnFailureListener {
+                    verifyCodeExpiry(db, prefs, code, name, System.currentTimeMillis())
+                }
+            }
+            .addOnFailureListener {
+                // في حالة عدم توفر اتصال لحظي نعتمد على وقت الجهاز كاحتياطي
+                verifyCodeExpiry(db, prefs, code, name, System.currentTimeMillis())
+            }
+    }
+
+    private fun verifyCodeExpiry(
+        db: FirebaseFirestore,
+        prefs: android.content.SharedPreferences,
+        code: String,
+        name: String,
+        now: Long
+    ) {
+        db.collection("teacherCodes").document(code).get()
+            .addOnSuccessListener { doc ->
+                if (!doc.exists()) {
+                    // لو الكود اتمسح من الإدارة نعتبره منتهي
+                    prefs.edit()
+                        .putBoolean("teacher_expired", true)
+                        .putBoolean("teacher_expiring_soon", false)
+                        .apply()
+                    updateExpiryBanner(expired = true, expiringSoon = false)
+                    showExpiredDialog(name, code)
+                    return@addOnSuccessListener
+                }
+
+                val expiresAt = doc.getLong("expiresAt") ?: 0L
+                val isExpired = expiresAt > 0L && now > expiresAt
+                val daysLeft = if (expiresAt > now) (expiresAt - now) / (1000L * 60 * 60 * 24) else -1L
+                val isExpiringSoon = !isExpired && expiresAt > 0L && daysLeft in 0..5
+
+                prefs.edit()
+                    .putLong("teacher_expires_at", expiresAt)
+                    .putBoolean("teacher_expired", isExpired)
+                    .putBoolean("teacher_expiring_soon", isExpiringSoon)
+                    .apply()
+
+                updateExpiryBanner(isExpired, isExpiringSoon)
+
+                if (isExpired) {
+                    showExpiredDialog(name, code)
+                } else {
+                    expiredDialog?.dismiss()
+                    expiredDialog = null
+                }
+            }
+    }
+
+    private fun updateExpiryBanner(expired: Boolean, expiringSoon: Boolean) {
+        when {
+            expired -> {
+                tvExpiry.text = "⚠️ اشتراكك انتهى، جدد اشتراكك لتتمكن من نشر محتواك"
+                tvExpiry.visibility = View.VISIBLE
+            }
+            expiringSoon -> {
+                tvExpiry.text = "⚠️ اشتراكك هينتهي قريبًا، جدد عشان طلابك يفضلوا شايفين المحتوى"
+                tvExpiry.visibility = View.VISIBLE
+            }
+            else -> tvExpiry.visibility = View.GONE
+        }
+    }
+
+    private fun showExpiredDialog(teacherName: String, teacherCode: String) {
+        if (isFinishing || isDestroyed) return
+        if (expiredDialog?.isShowing == true) return
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(24), dp(24), dp(20))
+            gravity = Gravity.CENTER_HORIZONTAL
+            val bg = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(24).toFloat()
+            }
+            background = bg
+        }
+
+        val titleTv = TextView(this).apply {
+            text = "⚠️ اشتراكك خلص"
+            textSize = 20f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#241B4E"))
+            gravity = Gravity.CENTER
+        }
+        container.addView(titleTv)
+
+        val msgTv = TextView(this).apply {
+            text = "جدد اشتراكك لتتمكن من نشر محتواك لطلابك"
+            textSize = 15f
+            setTextColor(Color.parseColor("#3F3A5E"))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(16))
+        }
+        container.addView(msgTv)
+
+        val btnWhatsapp = Button(this).apply {
+            text = "💬 تواصل واتساب لتجديد الاشتراك"
+            textSize = 15f
+            isAllCaps = false
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            val btnBg = GradientDrawable().apply {
+                setColor(Color.parseColor("#25D366"))
+                cornerRadius = dp(16).toFloat()
+            }
+            background = btnBg
+            setOnClickListener {
+                openWhatsAppRenewal(teacherName, teacherCode)
+            }
+        }
+        val btnLp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        container.addView(btnWhatsapp, btnLp)
+
+        val safeNoteTv = TextView(this).apply {
+            text = "🔒 محتواك وبيانات طلابك محفوظة بالكامل في التطبيق ومش هتضيع"
+            textSize = 12.5f
+            setTextColor(Color.parseColor("#5E5A7E"))
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(14), dp(8), 0)
+        }
+        container.addView(safeNoteTv)
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(container)
+            .setCancelable(false)
+            .create()
+
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
+        expiredDialog = dialog
+    }
+
+    private fun openWhatsAppRenewal(teacherName: String, teacherCode: String) {
+        val phone = "201227537847"
+        val displayName = if (teacherName.isNotEmpty()) teacherName else "معلم"
+        val text = "السلام عليكم، أنا أستاذ $displayName وكودي ($teacherCode) على تطبيق 1Bac، وحابب أجدد اشتراكي."
+        try {
+            val encoded = URLEncoder.encode(text, "UTF-8")
+            val uri = Uri.parse("https://wa.me/$phone?text=$encoded")
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (e: Exception) {
+            Toast.makeText(this, "تأكد من تثبيت تطبيق واتساب على جهازك", Toast.LENGTH_SHORT).show()
+        }
     }
 
     // ---------- بيانات المدرس والإحصائيات ----------
@@ -126,17 +309,7 @@ class TeacherDashboardActivity : AppCompatActivity() {
         tvJoinCode.text = if (join.isNotEmpty()) "🔑 كود طلابك: $join  ✏️"
         else "🔑 لسه محددتش كود لطلابك، اضغط للتحديد"
 
-        when {
-            expired -> {
-                tvExpiry.text = "⚠️ اشتراكك انتهى، تواصل معانا لتجديده"
-                tvExpiry.visibility = View.VISIBLE
-            }
-            expiringSoon -> {
-                tvExpiry.text = "⚠️ اشتراكك هينتهي قريبًا، جدد عشان طلابك يفضلوا شايفين المحتوى"
-                tvExpiry.visibility = View.VISIBLE
-            }
-            else -> tvExpiry.visibility = View.GONE
-        }
+        updateExpiryBanner(expired, expiringSoon)
 
         if (code.isNotEmpty()) loadStats(code)
         if (code.isNotEmpty()) JoinUtil.showPending(this, grid, code)
@@ -395,14 +568,14 @@ class TeacherDashboardActivity : AppCompatActivity() {
         if (code.isEmpty()) return
         AuthGate.ensure { ok ->
             if (!ok) {
-                android.widget.Toast.makeText(
-                    this, "تعذّر تسجيل الدخول الآمن:\n" + AuthGate.lastError, android.widget.Toast.LENGTH_LONG
+                Toast.makeText(
+                    this, "تعذّر تسجيل الدخول الآمن:\n" + AuthGate.lastError, Toast.LENGTH_LONG
                 ).show()
                 return@ensure
             }
             TeacherAuth.claim(FirebaseFirestore.getInstance(), code) { r ->
                 if (r == "other") {
-                    androidx.appcompat.app.AlertDialog.Builder(this)
+                    AlertDialog.Builder(this)
                         .setTitle("⚠️ حسابك مربوط بجهاز تاني")
                         .setMessage("الحساب ده اتربط بجهاز تاني، فمش هتقدر تشوف بيانات طلابك من هنا. كلّم الإدارة عشان تفك الربط.")
                         .setPositiveButton("حسنًا", null)
@@ -412,10 +585,10 @@ class TeacherDashboardActivity : AppCompatActivity() {
         }
     }
 
-        // تحديث التطبيق (نفس ملف version.json بتاع الطلاب)
+    // تحديث التطبيق الخاص بالمعلم فقط (منفصل عن version.json بتاع الطلاب)
     private fun checkTeacherUpdate() {
         val queue = com.android.volley.toolbox.Volley.newRequestQueue(this)
-        val url = "https://raw.githubusercontent.com/alifathi12366-arch/1Bac/main/version.json"
+        val url = "https://raw.githubusercontent.com/alifathi12366-arch/1Bac/main/teacher_version.json"
 
         val request = com.android.volley.toolbox.StringRequest(
             com.android.volley.Request.Method.GET, url,
@@ -434,10 +607,10 @@ class TeacherDashboardActivity : AppCompatActivity() {
                     }
                     if (latest > current && downloadUrl.startsWith("http")) {
                         android.app.AlertDialog.Builder(this)
-                            .setTitle("تحديث جديد")
-                            .setMessage("فيه نسخة جديدة فيها مميزات جديدة، حمّلها دلوقتي")
+                            .setTitle("تحديث جديد للمعلم")
+                            .setMessage("فيه نسخة جديدة فيها مميزات جديدة للمعلمين، حمّلها دلوقتي")
                             .setPositiveButton("تحميل") { _, _ ->
-                                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(downloadUrl)))
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)))
                             }
                             .setNegativeButton("لاحقًا", null)
                             .show()
@@ -450,5 +623,4 @@ class TeacherDashboardActivity : AppCompatActivity() {
         )
         queue.add(request)
     }
-            
 }
