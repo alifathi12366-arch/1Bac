@@ -25,7 +25,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.TextViewCompat
 import com.google.firebase.firestore.AggregateSource
-import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import java.net.URLEncoder
 import java.util.Locale
@@ -113,41 +112,29 @@ class TeacherDashboardActivity : AppCompatActivity() {
         buildGrid()
     }
 
-           super.onResume()
+    override fun onResume() {
+        super.onResume()
         refreshInfo()
         checkSubscription()
     }
 
-    // ---------- التحقق من الاشتراك بوقت السيرفر ----------
-     {
+    // ---------- التحقق من الاشتراك ----------
+    private fun checkSubscription() {
         val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
         val code = prefs.getString("teacher_code", "") ?: ""
         val name = prefs.getString("teacher_name", "") ?: ""
         if (code.isEmpty()) return
 
-        // فحص الكاش فوراً لو انتهى سابقاً عشان ما يلحقش يضغط حاجة قبل رد السيرفر
+        // لو انتهى قبل كده يظهر فورًا من الكاش
         if (prefs.getBoolean("teacher_expired", false)) {
             showExpiredDialog(name, code)
         }
 
-        val db = FirebaseFirestore.getInstance()
-        val clockRef = db.collection("serverClock").document("ping_$code")
-
-        // الحصول على وقت السيرفر الحقيقي لمنع التلاعب بساعة الجهاز
-        clockRef.set(mapOf("ts" to FieldValue.serverTimestamp()))
-            .addOnSuccessListener {
-                clockRef.get().addOnSuccessListener { clockSnap ->
-                    val serverNow = clockSnap.getTimestamp("ts")?.toDate()?.time
-                        ?: System.currentTimeMillis()
-                    verifyCodeExpiry(db, prefs, code, name, serverNow)
-                }.addOnFailureListener {
-                    verifyCodeExpiry(db, prefs, code, name, System.currentTimeMillis())
-                }
-            }
-            .addOnFailureListener {
-                // في حالة عدم توفر اتصال لحظي نعتمد على وقت الجهاز كاحتياطي
-                verifyCodeExpiry(db, prefs, code, name, System.currentTimeMillis())
-            }
+        // الإنفاذ الحقيقي في الـ Rules، وده للعرض بس
+        verifyCodeExpiry(
+            FirebaseFirestore.getInstance(), prefs, code, name,
+            System.currentTimeMillis()
+        )
     }
 
     private fun verifyCodeExpiry(
@@ -160,7 +147,6 @@ class TeacherDashboardActivity : AppCompatActivity() {
         db.collection("teacherCodes").document(code).get()
             .addOnSuccessListener { doc ->
                 if (!doc.exists()) {
-                    // لو الكود اتمسح من الإدارة نعتبره منتهي
                     prefs.edit()
                         .putBoolean("teacher_expired", true)
                         .putBoolean("teacher_expiring_soon", false)
