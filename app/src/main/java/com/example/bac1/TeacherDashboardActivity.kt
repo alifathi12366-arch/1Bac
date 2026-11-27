@@ -120,7 +120,7 @@ class TeacherDashboardActivity : AppCompatActivity() {
     }
 
     // ---------- التحقق من الاشتراك بوقت السيرفر ----------
-    private fun checkSubscription() {
+     {
         val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
         val code = prefs.getString("teacher_code", "") ?: ""
         val name = prefs.getString("teacher_name", "") ?: ""
