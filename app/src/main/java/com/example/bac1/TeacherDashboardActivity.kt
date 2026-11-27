@@ -113,8 +113,7 @@ class TeacherDashboardActivity : AppCompatActivity() {
         buildGrid()
     }
 
-    override fun onResume() {
-        super.onResume()
+           super.onResume()
         refreshInfo()
         checkSubscription()
     }
