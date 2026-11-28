@@ -1,16 +1,23 @@
 package com.example.bac1
 
+import android.app.Activity
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.content.Intent
 import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioGroup
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.google.firebase.firestore.FirebaseFirestore
 import java.text.SimpleDateFormat
@@ -18,19 +25,20 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
-import android.app.Activity
-import android.content.Intent
-import androidx.activity.result.contract.ActivityResultContracts
 
 class AddExamActivity : AppCompatActivity() {
 
     private lateinit var questionsContainer: LinearLayout
     private val questionBlocks = mutableListOf<View>()
     private var deadlineMs = 0L
-        private val pickLauncher = registerForActivityResult(
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private val pickLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { r ->
         if (r.resultCode == Activity.RESULT_OK) {
+            removeBlankBlocks()
             r.data?.getStringArrayListExtra("picked")?.forEach { line ->
                 val p = line.split("\u0001")
                 if (p.size >= 6) addPickedQuestion(p)
@@ -52,6 +60,91 @@ class AddExamActivity : AppCompatActivity() {
         block.findViewById<EditText>(R.id.etQuestionScore).setText("1")
     }
 
+    // يشيل الأسئلة الفاضية (زي السؤال اللي بيتفتح أول الشاشة) قبل إضافة أسئلة جديدة
+    private fun removeBlankBlocks() {
+        val blanks = questionBlocks.filter {
+            it.findViewById<EditText>(R.id.etQuestionText).text.toString().trim().isEmpty() &&
+                it.findViewById<EditText>(R.id.etOption1).text.toString().trim().isEmpty()
+        }
+        blanks.forEach {
+            questionsContainer.removeView(it)
+            questionBlocks.remove(it)
+        }
+        renumberQuestions()
+    }
+
+    // ---------- لصق الأسئلة ----------
+    private fun pasteDialog() {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(18), dp(8), dp(18), 0)
+
+        val ex = TextView(this)
+        ex.text = "الشكل المقبول:\n1) عاصمة مصر؟\nأ) القاهرة\nب) أسوان\nج) الأقصر\nد) طنطا\nالإجابة: أ\n\n" +
+            "أو علّم الإجابة الصحيحة بـ ✓ جنب الاختيار."
+        ex.textSize = 12f
+        ex.setTextColor(0xFF6B7280.toInt())
+        box.addView(ex)
+
+        val etScore = EditText(this)
+        etScore.hint = "درجة كل سؤال (الافتراضي 1)"
+        etScore.inputType = InputType.TYPE_CLASS_NUMBER
+        etScore.setTextColor(0xFF000000.toInt())
+        box.addView(etScore)
+
+        val et = EditText(this)
+        et.hint = "ألصق الأسئلة هنا"
+        et.minLines = 8
+        et.gravity = Gravity.TOP or Gravity.START
+        et.setTextColor(0xFF000000.toInt())
+        et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        box.addView(et)
+
+        val sv = ScrollView(this)
+        sv.addView(box)
+
+        AlertDialog.Builder(this)
+            .setTitle("📋 ألصق أسئلتك")
+            .setView(sv)
+            .setPositiveButton("إضافة") { _, _ ->
+                val score = (etScore.text.toString().trim().toIntOrNull() ?: 1).coerceAtLeast(1)
+                val p = HomeworkUtil.parsePasted(et.text.toString())
+                if (p.list.isEmpty()) {
+                    Toast.makeText(this, "ما قدرتش أفهم أي سؤال، راجع الشكل المقبول", Toast.LENGTH_LONG).show()
+                } else {
+                    addPastedQuestions(p.list, p.skipped, score)
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun addPastedQuestions(list: List<HomeworkUtil.Draft>, skipped: Int, score: Int) {
+        removeBlankBlocks()
+        var noAnswer = 0
+        for (q in list) {
+            addQuestionBlock()
+            val block = questionBlocks.last()
+            block.findViewById<RadioGroup>(R.id.rgQuestionType).check(R.id.rbTypeMcq)
+            block.findViewById<LinearLayout>(R.id.mcqFieldsContainer).visibility = View.VISIBLE
+            block.findViewById<EditText>(R.id.etQuestionText).setText(q.text)
+            block.findViewById<EditText>(R.id.etOption1).setText(q.options.getOrElse(0) { "" })
+            block.findViewById<EditText>(R.id.etOption2).setText(q.options.getOrElse(1) { "" })
+            block.findViewById<EditText>(R.id.etOption3).setText(q.options.getOrElse(2) { "" })
+            block.findViewById<EditText>(R.id.etOption4).setText(q.options.getOrElse(3) { "" })
+            if (q.correct >= 0) {
+                block.findViewById<EditText>(R.id.etCorrectAnswer).setText((q.correct + 1).toString())
+            } else {
+                noAnswer++
+            }
+            block.findViewById<EditText>(R.id.etQuestionScore).setText(score.toString())
+        }
+        var msg = "✅ اتضاف ${list.size} سؤال"
+        if (skipped > 0) msg += " · $skipped اتسابوا (ناقصين)"
+        if (noAnswer > 0) msg += " · ⚠️ $noAnswer محتاجين تحدد إجابتهم"
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_add_exam)
@@ -68,13 +161,21 @@ class AddExamActivity : AppCompatActivity() {
         btnAddQuestion.setOnClickListener {
             addQuestionBlock()
         }
-               val bankBtn = Button(this)
+
+        val bankBtn = Button(this)
         bankBtn.text = "🏦 سحب من البنك"
         bankBtn.setOnClickListener {
             pickLauncher.launch(Intent(this, QuestionBankActivity::class.java).putExtra("pick", true))
         }
-        (btnAddQuestion.parent as LinearLayout).addView(
-            bankBtn, (btnAddQuestion.parent as LinearLayout).indexOfChild(btnAddQuestion) + 1) 
+        val pasteBtn = Button(this)
+        pasteBtn.text = "📋 ألصق أسئلتك"
+        pasteBtn.isAllCaps = false
+        pasteBtn.setOnClickListener { pasteDialog() }
+
+        val parent = btnAddQuestion.parent as LinearLayout
+        val idx = parent.indexOfChild(btnAddQuestion) + 1
+        parent.addView(bankBtn, idx)
+        parent.addView(pasteBtn, idx)
 
         tvDeadline.setOnClickListener { pickDeadline(tvDeadline) }
         tvDeadline.setOnLongClickListener {
@@ -211,7 +312,7 @@ class AddExamActivity : AppCompatActivity() {
             .document(examId)
             .set(examData)
             .addOnSuccessListener {
-                                TeacherActivityLog.post(this, "نزّل امتحانًا جديدًا 📝")
+                TeacherActivityLog.post(this, "نزّل امتحانًا جديدًا 📝")
                 Toast.makeText(this, "تم نشر الامتحان بنجاح! 📝✅", Toast.LENGTH_SHORT).show()
                 finish()
             }
