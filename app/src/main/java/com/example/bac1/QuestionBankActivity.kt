@@ -117,7 +117,7 @@ class QuestionBankActivity : AppCompatActivity() {
 
     private fun renderList() {
         listBox.removeAllViews()
-        val shown = docs.filter { tagFilter.isEmpty() || (it.getString("tag") ?: "") == tagFilter }
+        val shown = docs.filter { tagFilter.isEmpty() || (it.getString("tag") ?: "").contains(tagFilter, ignoreCase = true) }
         if (shown.isEmpty()) listBox.addView(tv("لا توجد أسئلة.", 14f))
         shown.forEach { d ->
             val text = d.getString("text") ?: ""
