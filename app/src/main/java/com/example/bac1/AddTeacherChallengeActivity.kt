@@ -4,14 +4,17 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.os.Bundle
 import android.text.InputType
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.google.firebase.firestore.FirebaseFirestore
 import java.text.SimpleDateFormat
@@ -24,7 +27,10 @@ class AddTeacherChallengeActivity : AppCompatActivity() {
 
     private val fields = mutableListOf<List<EditText>>()
     private val groups = mutableListOf<RadioGroup>()
+    private val cards = mutableListOf<LinearLayout>()
+    private val heads = mutableListOf<TextView>()
     private lateinit var questionsBox: LinearLayout
+    private lateinit var etCount: EditText
     private var deadlineMs = 0L
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -46,30 +52,131 @@ class AddTeacherChallengeActivity : AppCompatActivity() {
         return e
     }
 
+    // بيضيف نموذج سؤال واحد في الآخر ويرجّع ترتيبه
+    private fun addForm(): Int {
+        val n = fields.size + 1
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.VERTICAL
+
+        val head = label("السؤال $n", 18f)
+        card.addView(head)
+        val q = edit("نص السؤال", true)
+        val o = listOf(edit("الاختيار أ"), edit("الاختيار ب"), edit("الاختيار ج"), edit("الاختيار د"))
+        card.addView(q)
+        o.forEach { card.addView(it) }
+        card.addView(label("الإجابة الصحيحة:", 14f))
+        val rg = RadioGroup(this)
+        rg.orientation = RadioGroup.HORIZONTAL
+        listOf("أ", "ب", "ج", "د").forEach { name ->
+            val rb = RadioButton(this)
+            rb.id = View.generateViewId()
+            rb.text = name
+            rb.setTextColor(0xFF000000.toInt())
+            rg.addView(rb)
+        }
+        card.addView(rg)
+
+        questionsBox.addView(card)
+        cards.add(card)
+        heads.add(head)
+        fields.add(listOf(q) + o)
+        groups.add(rg)
+        return fields.size - 1
+    }
+
     private fun buildQuestions(count: Int) {
         questionsBox.removeAllViews()
         fields.clear()
         groups.clear()
-        for (n in 1..count) {
-            questionsBox.addView(label("السؤال $n", 18f))
-            val q = edit("نص السؤال", true)
-            val o = listOf(edit("الاختيار أ"), edit("الاختيار ب"), edit("الاختيار ج"), edit("الاختيار د"))
-            questionsBox.addView(q)
-            o.forEach { questionsBox.addView(it) }
-            questionsBox.addView(label("الإجابة الصحيحة:", 14f))
-            val rg = RadioGroup(this)
-            rg.orientation = RadioGroup.HORIZONTAL
-            listOf("أ", "ب", "ج", "د").forEach { name ->
-                val rb = RadioButton(this)
-                rb.id = View.generateViewId()
-                rb.text = name
-                rb.setTextColor(0xFF000000.toInt())
-                rg.addView(rb)
+        cards.clear()
+        heads.clear()
+        repeat(count) { addForm() }
+    }
+
+    private fun renumber() {
+        heads.forEachIndexed { i, h -> h.text = "السؤال ${i + 1}" }
+    }
+
+    // يشيل الأسئلة الفاضية قبل إضافة الملصوق
+    private fun removeBlank() {
+        for (i in fields.indices.reversed()) {
+            val blank = fields[i].all { it.text.toString().trim().isEmpty() } &&
+                groups[i].checkedRadioButtonId == -1
+            if (blank) {
+                questionsBox.removeView(cards[i])
+                cards.removeAt(i)
+                heads.removeAt(i)
+                fields.removeAt(i)
+                groups.removeAt(i)
             }
-            questionsBox.addView(rg)
-            fields.add(listOf(q) + o)
-            groups.add(rg)
         }
+        renumber()
+    }
+
+    private fun pasteDialog() {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(18), dp(8), dp(18), 0)
+
+        val ex = TextView(this)
+        ex.text = "الشكل المقبول:\n1) عاصمة مصر؟\nأ) القاهرة\nب) أسوان\nج) الأقصر\nد) طنطا\nالإجابة: أ\n\n" +
+            "أو علّم الإجابة الصحيحة بـ ✓ جنب الاختيار."
+        ex.textSize = 12f
+        ex.setTextColor(0xFF6B7280.toInt())
+        box.addView(ex)
+
+        val et = EditText(this)
+        et.hint = "ألصق الأسئلة هنا"
+        et.minLines = 8
+        et.gravity = Gravity.TOP or Gravity.START
+        et.setTextColor(0xFF000000.toInt())
+        et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        box.addView(et)
+
+        val sv = ScrollView(this)
+        sv.addView(box)
+
+        AlertDialog.Builder(this)
+            .setTitle("📋 ألصق أسئلتك")
+            .setView(sv)
+            .setPositiveButton("إضافة") { _, _ ->
+                val p = HomeworkUtil.parsePasted(et.text.toString())
+                if (p.list.isEmpty()) {
+                    Toast.makeText(this, "ما قدرتش أفهم أي سؤال، راجع الشكل المقبول", Toast.LENGTH_LONG).show()
+                } else {
+                    addPasted(p.list, p.skipped)
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun addPasted(list: List<HomeworkUtil.Draft>, skipped: Int) {
+        removeBlank()
+        val room = 30 - fields.size
+        if (room <= 0) {
+            Toast.makeText(this, "الحد الأقصى 30 سؤال في التحدي", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val use = list.take(room)
+        var incomplete = 0
+        for (q in use) {
+            val idx = addForm()
+            val f = fields[idx]
+            f[0].setText(q.text)
+            for (k in 0 until 4) f[k + 1].setText(q.options.getOrElse(k) { "" })
+            if (q.correct in 0..3) {
+                val rg = groups[idx]
+                rg.check(rg.getChildAt(q.correct).id)
+            }
+            if (q.correct !in 0..3 || q.options.size < 4) incomplete++
+        }
+        etCount.setText(fields.size.toString())
+        var msg = "✅ اتضاف ${use.size} سؤال"
+        if (list.size > use.size) msg += " · ${list.size - use.size} اتسابوا (الحد 30)"
+        if (skipped > 0) msg += " · $skipped اتسابوا (ناقصين)"
+        if (incomplete > 0) msg += " · ⚠️ $incomplete محتاجين تكمّل اختياراتهم أو تحدد إجابتهم"
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -84,7 +191,7 @@ class AddTeacherChallengeActivity : AppCompatActivity() {
         container.addView(etTitle)
 
         container.addView(label("الجائزة (نص، والمدرس هو اللي يسلّمها)"))
-                val etPrize = edit("مثال: شهادة تقدير + كتاب هدية 🎁")
+        val etPrize = edit("مثال: شهادة تقدير + كتاب هدية 🎁")
         container.addView(etPrize)
 
         container.addView(label("مدة الحل بالدقائق"))
@@ -105,7 +212,7 @@ class AddTeacherChallengeActivity : AppCompatActivity() {
                     c.set(Calendar.MILLISECOND, 0)
                     deadlineMs = c.timeInMillis
                     tvDeadline.text = "📅 آخر موعد: " +
-                            SimpleDateFormat("yyyy-MM-dd  HH:mm", Locale.US).format(Date(deadlineMs))
+                        SimpleDateFormat("yyyy-MM-dd  HH:mm", Locale.US).format(Date(deadlineMs))
                 }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), false).show()
             }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
         }
@@ -114,7 +221,7 @@ class AddTeacherChallengeActivity : AppCompatActivity() {
         container.addView(label("عدد الأسئلة (من 1 إلى 30)"))
         val countRow = LinearLayout(this)
         countRow.orientation = LinearLayout.HORIZONTAL
-        val etCount = edit("5")
+        etCount = edit("5")
         etCount.inputType = InputType.TYPE_CLASS_NUMBER
         etCount.setText("5")
         etCount.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -128,6 +235,12 @@ class AddTeacherChallengeActivity : AppCompatActivity() {
         }
         countRow.addView(apply)
         container.addView(countRow)
+
+        val pasteBtn = Button(this)
+        pasteBtn.text = "📋 ألصق أسئلتك"
+        pasteBtn.isAllCaps = false
+        pasteBtn.setOnClickListener { pasteDialog() }
+        container.addView(pasteBtn)
 
         questionsBox = LinearLayout(this)
         questionsBox.orientation = LinearLayout.VERTICAL
@@ -154,6 +267,10 @@ class AddTeacherChallengeActivity : AppCompatActivity() {
             }
             if (deadlineMs <= System.currentTimeMillis()) {
                 Toast.makeText(this, "حدد آخر موعد في المستقبل", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (fields.isEmpty()) {
+                Toast.makeText(this, "ضيف سؤال واحد على الأقل", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             val questions = mutableListOf<HashMap<String, Any>>()
@@ -186,7 +303,7 @@ class AddTeacherChallengeActivity : AppCompatActivity() {
                     "createdAt" to System.currentTimeMillis()
                 ))
                 .addOnSuccessListener {
-                                        TeacherActivityLog.post(this, "أنشأ تحديًا جديدًا 🎯")
+                    TeacherActivityLog.post(this, "أنشأ تحديًا جديدًا 🎯")
                     Toast.makeText(this, "تم نشر التحدي ✅", Toast.LENGTH_LONG).show()
                     finish()
                 }
