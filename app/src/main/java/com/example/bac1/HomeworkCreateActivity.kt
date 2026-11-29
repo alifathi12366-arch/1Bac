@@ -41,6 +41,8 @@ class HomeworkCreateActivity : AppCompatActivity() {
     private lateinit var previewBox: LinearLayout
     private lateinit var btnPublish: Button
 
+    private val photo = QuestionPhoto(this) { list, failed, err -> onPhoto(list, failed, err) }
+
     private val pickFromBankLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
             if (res.resultCode != RESULT_OK) return@registerForActivityResult
@@ -124,6 +126,7 @@ class HomeworkCreateActivity : AppCompatActivity() {
         container.addView(label("اختار طريقة أو أكتر لإضافة الأسئلة:", 13f))
         container.addView(actionBtn("🏦 اختر من بنك الأسئلة") { openQuestionBankPicker() })
         container.addView(actionBtn("📋 ألصق أسئلتك") { pasteDialog() })
+        container.addView(actionBtn("📷 صوّر ورقة الأسئلة") { photo.start() })
 
         tvStatus = label("", 14f)
         container.addView(tvStatus)
@@ -153,6 +156,18 @@ class HomeworkCreateActivity : AppCompatActivity() {
         val intent = Intent(this, QuestionBankActivity::class.java)
         intent.putExtra("pick", true)
         pickFromBankLauncher.launch(intent)
+    }
+
+    // نتيجة التصوير
+    private fun onPhoto(list: List<HomeworkUtil.Draft>, failed: Int, err: String?) {
+        if (list.isNotEmpty()) {
+            addDrafts(list, 0)
+            if (failed > 0) {
+                Toast.makeText(this, "⚠️ $failed صورة ما اتقرتش: ${err ?: ""}", Toast.LENGTH_LONG).show()
+            }
+        } else {
+            Toast.makeText(this, err ?: "ما قدرتش أقرا أسئلة من الصورة", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun loadGroups() {
