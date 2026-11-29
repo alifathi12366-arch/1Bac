@@ -32,6 +32,8 @@ class AddExamActivity : AppCompatActivity() {
     private val questionBlocks = mutableListOf<View>()
     private var deadlineMs = 0L
 
+    private val photo = QuestionPhoto(this) { list, failed, err -> onPhoto(list, failed, err) }
+
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private val pickLauncher = registerForActivityResult(
@@ -71,6 +73,18 @@ class AddExamActivity : AppCompatActivity() {
             questionBlocks.remove(it)
         }
         renumberQuestions()
+    }
+
+    // نتيجة التصوير
+    private fun onPhoto(list: List<HomeworkUtil.Draft>, failed: Int, err: String?) {
+        if (list.isNotEmpty()) {
+            addPastedQuestions(list, 0, 1)
+            if (failed > 0) {
+                Toast.makeText(this, "⚠️ $failed صورة ما اتقرتش: ${err ?: ""}", Toast.LENGTH_LONG).show()
+            }
+        } else {
+            Toast.makeText(this, err ?: "ما قدرتش أقرا أسئلة من الصورة", Toast.LENGTH_LONG).show()
+        }
     }
 
     // ---------- لصق الأسئلة ----------
@@ -171,11 +185,16 @@ class AddExamActivity : AppCompatActivity() {
         pasteBtn.text = "📋 ألصق أسئلتك"
         pasteBtn.isAllCaps = false
         pasteBtn.setOnClickListener { pasteDialog() }
+        val photoBtn = Button(this)
+        photoBtn.text = "📷 صوّر ورقة الأسئلة"
+        photoBtn.isAllCaps = false
+        photoBtn.setOnClickListener { photo.start() }
 
         val parent = btnAddQuestion.parent as LinearLayout
         val idx = parent.indexOfChild(btnAddQuestion) + 1
-        parent.addView(bankBtn, idx)
+        parent.addView(photoBtn, idx)
         parent.addView(pasteBtn, idx)
+        parent.addView(bankBtn, idx)
 
         tvDeadline.setOnClickListener { pickDeadline(tvDeadline) }
         tvDeadline.setOnLongClickListener {
