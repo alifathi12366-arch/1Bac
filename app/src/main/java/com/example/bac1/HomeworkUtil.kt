@@ -15,13 +15,23 @@ object HomeworkUtil {
 
     private const val DIGITS = "٠١٢٣٤٥٦٧٨٩"
     private val optRe = Regex("^[\\(\\[]?\\s*([أابجدabcdABCD])\\s*[\\)\\]\\.\\-:ـ،]\\s*(.+)$")
-    private val numRe = Regex("^\\s*(?:س\\s*)?\\d+\\s*[\\)\\]\\.\\-:ـ،]\\s*(.+)$")
+    private val numRe = Regex(
+        "^\\s*[\\(\\[]?\\s*(?:سؤال|س)?\\s*\\d+\\s*[\\)\\]\\.\\-:ـ،](?!\\d)\\s*(.+)$"
+    )
     private val ansRe = Regex(
-        "^\\s*(?:الإجابة الصحيحة|الاجابة الصحيحة|الإجابة|الاجابة|الاجابه|الإجابه|إجابة|اجابة|الصحيحة|answer|ans|correct)" +
-                "\\s*[:：=\\-]?\\s*(.+)$",
+        "^\\s*(?:الإجابة الصحيحة|الاجابة الصحيحة|الإجابه الصحيحه|الاجابه الصحيحه|الإجابة|الاجابة|الاجابه|الإجابه|" +
+                "الجواب الصحيح|الجواب|إجابة|اجابة|الصحيحة|answer|ans|correct)" +
+                "(?:\\s+(?:هي|هو))?\\s*[:：=\\-]?\\s*(.+)$",
         RegexOption.IGNORE_CASE
     )
-    private val marks = charArrayOf('✓', '✔', '✅', '*')
+    private val marks = charArrayOf('✓', '✔', '✅', '☑', '*')
+
+    // رموز خفية بتيجي من Word وواتساب
+    private val cleanRe = Regex("[\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\uFEFF\\uFE0F]")
+    private val bulletRe = Regex("^(?:[•▪●◦·■□]\\s*|[-–—]\\s+)")
+
+    // اختيارات كلها في سطر واحد: "أ) كذا ب) كذا ج) كذا د) كذا"
+    private val inlineOptRe = Regex("(?:^|\\s)[أابجدabcdABCD]\\s*\\)")
 
     private fun normDigits(s: String): String {
         val sb = StringBuilder()
@@ -32,6 +42,9 @@ object HomeworkUtil {
         return sb.toString()
     }
 
+    private fun cleanText(s: String): String =
+        normDigits(s).replace(cleanRe, "").replace('\u00A0', ' ').replace('\t', ' ')
+
     private fun letterIndex(s: String): Int = when (s.trim().lowercase()) {
         "أ", "ا", "a", "1" -> 0
         "ب", "b", "2" -> 1
@@ -40,35 +53,75 @@ object HomeworkUtil {
         else -> -1
     }
 
+    // بيشيل علامات الخط الغامق (*نص* أو **نص**) ويرجّع هل كان غامق
+    private fun unwrap(s: String): Pair<String, Boolean> {
+        var t = s.trim()
+        var bold = false
+        while (t.length >= 5 &&
+            ((t.startsWith("**") && t.endsWith("**")) || (t.startsWith("__") && t.endsWith("__")))
+        ) {
+            t = t.substring(2, t.length - 2).trim()
+            bold = true
+        }
+        if (t.length >= 3 && t.startsWith("*") && t.endsWith("*")) {
+            t = t.substring(1, t.length - 1).trim()
+            bold = true
+        }
+        return Pair(t, bold)
+    }
+
     // بيقسّم أسئلة ملصوقة من Word أو واتساب
     fun parsePasted(raw: String): Parsed {
         val out = ArrayList<Draft>()
         var skipped = 0
         var cur: Draft? = null
+        var bolds = ArrayList<Int>()
 
         fun flush() {
             val c = cur
             if (c != null) {
+                // لو اختيار واحد بس هو الغامق، نعتبره الإجابة الصحيحة
+                if (c.correct < 0 && bolds.size == 1) c.correct = bolds[0]
                 if (c.text.isNotBlank() && c.options.size >= 2) out.add(c) else skipped += 1
             }
             cur = null
+            bolds = ArrayList()
         }
 
-        for (line0 in normDigits(raw).lines()) {
-            var l = line0.trim()
+        // تقسيم السطور اللي فيها اختيارات كتير جنب بعض
+        val lines = ArrayList<String>()
+        for (l in cleanText(raw).lines()) {
+            if (inlineOptRe.findAll(l).count() >= 3) {
+                lines.addAll(inlineOptRe.replace(l) { "\n" + it.value.trimStart() }.lines())
+            } else {
+                lines.add(l)
+            }
+        }
+
+        for (line0 in lines) {
+            var l = bulletRe.replace(line0.trim(), "").trim()
             if (l.isEmpty()) continue
+
+            val u1 = unwrap(l)
+            l = u1.first
+            var bold = u1.second
+
             var pre = false
             while (l.isNotEmpty() && l[0] in marks) {
                 pre = true
                 l = l.substring(1).trim()
             }
+            val u2 = unwrap(l)
+            l = u2.first
+            bold = bold || u2.second
             if (l.isEmpty()) continue
 
             val c = cur
+
             val am = ansRe.find(l)
             if (am != null && c != null) {
                 val v = am.groupValues[1].trim()
-                val token = v.split(Regex("[\\s\\)\\.\\-:]+")).firstOrNull { it.isNotEmpty() } ?: ""
+                val token = v.split(Regex("[\\s\\)\\.\\-:\\(\\[\\]]+")).firstOrNull { it.isNotEmpty() } ?: ""
                 var idx = letterIndex(token)
                 if (idx < 0 || idx >= c.options.size) idx = c.options.indexOfFirst { it.equals(v, true) }
                 if (idx in c.options.indices) c.correct = idx
@@ -77,7 +130,8 @@ object HomeworkUtil {
 
             val om = optRe.find(l)
             if (om != null && c != null) {
-                var t = om.groupValues[2].trim()
+                val ou = unwrap(om.groupValues[2].trim())
+                var t = ou.first
                 var correct = pre
                 while (t.isNotEmpty() && t[0] in marks) {
                     correct = true
@@ -87,15 +141,17 @@ object HomeworkUtil {
                     correct = true
                     t = t.substring(0, t.length - 1).trim()
                 }
+                t = unwrap(t).first.replace("**", "").trim()
                 if (t.isNotEmpty()) {
                     c.options.add(t)
                     if (correct) c.correct = c.options.size - 1
+                    if (bold || ou.second) bolds.add(c.options.size - 1)
                 }
                 continue
             }
 
             val nm = numRe.find(l)
-            val textLine = if (nm != null) nm.groupValues[1].trim() else l
+            val textLine = (if (nm != null) nm.groupValues[1].trim() else l).replace("**", "").trim()
             if (c == null) {
                 cur = Draft(textLine, mutableListOf(), -1)
             } else if (nm != null || c.options.isNotEmpty()) {
