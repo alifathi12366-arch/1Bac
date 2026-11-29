@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
@@ -11,6 +12,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -27,6 +29,8 @@ class QuestionBankActivity : AppCompatActivity() {
     private var tagFilter = ""
     private var docs: List<DocumentSnapshot> = emptyList()
     private val checked = mutableSetOf<String>()
+
+    private val photo = QuestionPhoto(this) { list, failed, err -> onPhoto(list, failed, err) }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -62,6 +66,18 @@ class QuestionBankActivity : AppCompatActivity() {
             add.text = "➕ سؤال جديد"
             add.setOnClickListener { editDialog(null) }
             container.addView(add)
+
+            val paste = Button(this)
+            paste.text = "📋 ألصق أسئلتك"
+            paste.isAllCaps = false
+            paste.setOnClickListener { pasteDialog() }
+            container.addView(paste)
+
+            val cam = Button(this)
+            cam.text = "📷 صوّر ورقة الأسئلة"
+            cam.isAllCaps = false
+            cam.setOnClickListener { photo.start() }
+            container.addView(cam)
         }
 
         container.addView(tv("فلتر بالوسم (اتركه فاضي لعرض الكل)", 13f))
@@ -103,18 +119,25 @@ class QuestionBankActivity : AppCompatActivity() {
         listBox.removeAllViews()
         val shown = docs.filter { tagFilter.isEmpty() || (it.getString("tag") ?: "") == tagFilter }
         if (shown.isEmpty()) listBox.addView(tv("لا توجد أسئلة.", 14f))
-        container.findViewWithTag<TextView>("count")?.text = ""
         shown.forEach { d ->
             val text = d.getString("text") ?: ""
             val tag = d.getString("tag") ?: ""
-            val label = (if (tag.isNotEmpty()) "[$tag] " else "") + text
+            val noAnswer = (d.getLong("correctIndex") ?: -1L) < 0L
+            val label = (if (noAnswer) "⚠️ " else "") +
+                (if (tag.isNotEmpty()) "[$tag] " else "") + text
             if (pickMode) {
                 val cb = CheckBox(this)
-                cb.text = label
+                cb.text = if (noAnswer) "$label\n(حدد إجابته الأول من بنك أسئلتي)" else label
                 cb.textSize = 15f
                 cb.setTextColor(0xFF000000.toInt())
-                cb.isChecked = checked.contains(d.id)
-                cb.setOnCheckedChangeListener { _, on -> if (on) checked.add(d.id) else checked.remove(d.id) }
+                if (noAnswer) {
+                    cb.isEnabled = false
+                } else {
+                    cb.isChecked = checked.contains(d.id)
+                    cb.setOnCheckedChangeListener { _, on ->
+                        if (on) checked.add(d.id) else checked.remove(d.id)
+                    }
+                }
                 listBox.addView(cb)
             } else {
                 val b = Button(this)
@@ -127,7 +150,7 @@ class QuestionBankActivity : AppCompatActivity() {
     }
 
     private fun finishPick() {
-        val chosen = docs.filter { checked.contains(it.id) }
+        val chosen = docs.filter { checked.contains(it.id) && (it.getLong("correctIndex") ?: -1L) >= 0L }
         if (chosen.isEmpty()) {
             Toast.makeText(this, "اختر سؤالًا على الأقل", Toast.LENGTH_SHORT).show()
             return
@@ -136,11 +159,117 @@ class QuestionBankActivity : AppCompatActivity() {
         chosen.forEach { d ->
             val opts = (d.get("options") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
             // text||op1||op2||op3||op4||correct(1-4)
-            arr.add(listOf(d.getString("text") ?: "") .plus(opts.take(4)).plus(
+            arr.add(listOf(d.getString("text") ?: "").plus(opts.take(4)).plus(
                 ((d.getLong("correctIndex") ?: 0L) + 1).toString()).joinToString("\u0001"))
         }
         setResult(RESULT_OK, android.content.Intent().putStringArrayListExtra("picked", arr))
         finish()
+    }
+
+    // ---------- لصق وتصوير ----------
+    private fun onPhoto(list: List<HomeworkUtil.Draft>, failed: Int, err: String?) {
+        if (list.isEmpty()) {
+            Toast.makeText(this, err ?: "ما قدرتش أقرا أسئلة من الصورة", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (failed > 0) {
+            Toast.makeText(this, "⚠️ $failed صورة ما اتقرتش: ${err ?: ""}", Toast.LENGTH_LONG).show()
+        }
+        val et = EditText(this)
+        et.hint = "الوسم (اختياري) مثال: وحدة 1"
+        et.setTextColor(0xFF000000.toInt())
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(18), dp(8), dp(18), 0)
+        box.addView(tv("قريت ${list.size} سؤال. هتتحفظ في البنك، والأسئلة اللي من غير إجابة هتتعلّم ⚠️ لحد ما تحدد إجابتها.", 13f))
+        box.addView(et)
+        AlertDialog.Builder(this)
+            .setTitle("📷 حفظ في البنك")
+            .setView(box)
+            .setPositiveButton("حفظ") { _, _ -> saveDrafts(list, 0, et.text.toString().trim()) }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun pasteDialog() {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(18), dp(8), dp(18), 0)
+
+        val ex = TextView(this)
+        ex.text = "الشكل المقبول:\n1) عاصمة مصر؟\nأ) القاهرة\nب) أسوان\nج) الأقصر\nد) طنطا\nالإجابة: أ\n\n" +
+            "أو علّم الإجابة الصحيحة بـ ✓ جنب الاختيار."
+        ex.textSize = 12f
+        ex.setTextColor(0xFF6B7280.toInt())
+        box.addView(ex)
+
+        val etTag = EditText(this)
+        etTag.hint = "الوسم (اختياري) مثال: وحدة 1"
+        etTag.setTextColor(0xFF000000.toInt())
+        box.addView(etTag)
+
+        val et = EditText(this)
+        et.hint = "ألصق الأسئلة هنا"
+        et.minLines = 8
+        et.gravity = Gravity.TOP or Gravity.START
+        et.setTextColor(0xFF000000.toInt())
+        et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        box.addView(et)
+
+        val sv = ScrollView(this)
+        sv.addView(box)
+
+        AlertDialog.Builder(this)
+            .setTitle("📋 ألصق أسئلتك")
+            .setView(sv)
+            .setPositiveButton("حفظ في البنك") { _, _ ->
+                val p = HomeworkUtil.parsePasted(et.text.toString())
+                if (p.list.isEmpty()) {
+                    Toast.makeText(this, "ما قدرتش أفهم أي سؤال، راجع الشكل المقبول", Toast.LENGTH_LONG).show()
+                } else {
+                    saveDrafts(p.list, p.skipped, etTag.text.toString().trim())
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    // بيحفظ كل الأسئلة مرة واحدة (batch)
+    private fun saveDrafts(list: List<HomeworkUtil.Draft>, skipped: Int, tag: String) {
+        val use = list.take(400)
+        val col = db.collection("teacherBank")
+        val batch = db.batch()
+        val now = System.currentTimeMillis()
+        var noAnswer = 0
+        use.forEachIndexed { i, q ->
+            val opts = q.options.take(4).toMutableList()
+            while (opts.size < 4) opts.add("")
+            val idx = if (q.correct in 0..3 && opts[q.correct].isNotEmpty()) q.correct else -1
+            if (idx < 0) noAnswer++
+            batch.set(
+                col.document(),
+                hashMapOf<String, Any>(
+                    "teacherCode" to code,
+                    "text" to q.text,
+                    "options" to opts,
+                    "correctIndex" to idx,
+                    "tag" to tag,
+                    "createdAt" to (now - i)
+                )
+            )
+        }
+        batch.commit()
+            .addOnSuccessListener {
+                var msg = "✅ اتحفظ ${use.size} سؤال في البنك"
+                if (list.size > use.size) msg += " · ${list.size - use.size} اتسابوا (الحد 400 في المرة)"
+                if (skipped > 0) msg += " · $skipped اتسابوا (ناقصين)"
+                if (noAnswer > 0) msg += " · ⚠️ $noAnswer محتاجين تحدد إجابتهم"
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                build()
+            }
+            .addOnFailureListener {
+                Toast.makeText(this, "فشل الحفظ: ${it.message}", Toast.LENGTH_LONG).show()
+            }
     }
 
     private fun editDialog(d: DocumentSnapshot?) {
@@ -175,7 +304,7 @@ class QuestionBankActivity : AppCompatActivity() {
 
         val b = AlertDialog.Builder(this)
             .setTitle(if (d == null) "سؤال جديد" else "تعديل السؤال")
-            .setView(android.widget.ScrollView(this).also { it.addView(box) })
+            .setView(ScrollView(this).also { it.addView(box) })
             .setPositiveButton("حفظ", null)
             .setNegativeButton("إلغاء", null)
         if (d != null) b.setNeutralButton("مسح") { _, _ ->
