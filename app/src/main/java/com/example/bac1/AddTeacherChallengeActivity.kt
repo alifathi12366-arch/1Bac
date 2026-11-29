@@ -33,6 +33,8 @@ class AddTeacherChallengeActivity : AppCompatActivity() {
     private lateinit var etCount: EditText
     private var deadlineMs = 0L
 
+    private val photo = QuestionPhoto(this) { list, failed, err -> onPhoto(list, failed, err) }
+
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private fun label(text: String, size: Float = 16f): TextView {
@@ -111,6 +113,18 @@ class AddTeacherChallengeActivity : AppCompatActivity() {
             }
         }
         renumber()
+    }
+
+    // نتيجة التصوير
+    private fun onPhoto(list: List<HomeworkUtil.Draft>, failed: Int, err: String?) {
+        if (list.isNotEmpty()) {
+            addPasted(list, 0)
+            if (failed > 0) {
+                Toast.makeText(this, "⚠️ $failed صورة ما اتقرتش: ${err ?: ""}", Toast.LENGTH_LONG).show()
+            }
+        } else {
+            Toast.makeText(this, err ?: "ما قدرتش أقرا أسئلة من الصورة", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun pasteDialog() {
@@ -241,6 +255,12 @@ class AddTeacherChallengeActivity : AppCompatActivity() {
         pasteBtn.isAllCaps = false
         pasteBtn.setOnClickListener { pasteDialog() }
         container.addView(pasteBtn)
+
+        val photoBtn = Button(this)
+        photoBtn.text = "📷 صوّر ورقة الأسئلة"
+        photoBtn.isAllCaps = false
+        photoBtn.setOnClickListener { photo.start() }
+        container.addView(photoBtn)
 
         questionsBox = LinearLayout(this)
         questionsBox.orientation = LinearLayout.VERTICAL
