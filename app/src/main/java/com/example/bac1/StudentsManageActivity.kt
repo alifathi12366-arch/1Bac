@@ -33,7 +33,12 @@ class StudentsManageActivity : AppCompatActivity() {
     private val pendingChecks = mutableListOf<CheckBox>()
     private var query = ""
     private var limit = 40
-    private var listBox: LinearLayout? = null
+
+    private var pendingBox: LinearLayout? = null
+    private var studentsBox: LinearLayout? = null
+    private var blockedBox: LinearLayout? = null
+    private var tvPendingHead: TextView? = null
+    private var tvStudentsHead: TextView? = null
     private var btnAcceptSel: Button? = null
     private var btnRejectSel: Button? = null
     private var btnBlockSel: Button? = null
@@ -64,6 +69,49 @@ class StudentsManageActivity : AppCompatActivity() {
         val gs = if (g.isEmpty()) "—" else JoinUtil.localPhone(g)
         return "📱 $ps  ·  👨‍👩‍👦 $gs"
     }
+
+    // ---------- البحث ----------
+    private fun norm(s: String): String {
+        val digits = "٠١٢٣٤٥٦٧٨٩"
+        val sb = StringBuilder()
+        for (c0 in s.lowercase()) {
+            if (c0 in '\u064B'..'\u065F' || c0 == '\u0640' || c0 == '\u0670') continue
+            var c = when (c0) {
+                'أ', 'إ', 'آ', 'ٱ' -> 'ا'
+                'ى', 'ئ' -> 'ي'
+                'ة' -> 'ه'
+                'ؤ' -> 'و'
+                else -> c0
+            }
+            val i = digits.indexOf(c)
+            if (i >= 0) c = '0' + i
+            sb.append(c)
+        }
+        return sb.toString().replace(Regex("\\s+"), " ").trim()
+    }
+
+    private fun tokens(): List<String> = norm(query).split(" ").filter { it.isNotEmpty() }
+
+    private fun localOrEmpty(p: String): String = if (p.isEmpty()) "" else JoinUtil.localPhone(p)
+
+    private fun matches(d: DocumentSnapshot, toks: List<String>): Boolean {
+        if (toks.isEmpty()) return true
+        val phone = d.getString("phone") ?: ""
+        val parent = d.getString("parentPhone") ?: ""
+        val hay = norm(
+            listOf(
+                nameOf(d),
+                d.getString("name") ?: "",
+                d.getString("studentName") ?: "",
+                d.getString("fullName") ?: "",
+                phone, localOrEmpty(phone), parent, localOrEmpty(parent)
+            ).joinToString(" ")
+        )
+        return toks.all { hay.contains(it) }
+    }
+
+    private fun countText(shown: Int, total: Int): String =
+        if (shown == total) "$total" else "$shown من $total"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -123,7 +171,6 @@ class StudentsManageActivity : AppCompatActivity() {
     // ---------- العرض ----------
     private fun render() {
         container.removeAllViews()
-        pendingChecks.clear()
         container.addView(tv("👥 طلابي", 22f, true))
 
         // الإعدادات
@@ -140,102 +187,125 @@ class StudentsManageActivity : AppCompatActivity() {
         pauseBtn.setOnClickListener { setFlag("joinPaused", !paused) { paused = !paused } }
         container.addView(pauseBtn)
 
-        // الطلبات المعلّقة
-        container.addView(tv("⏳ طلبات الانضمام (${pending.size})", 18f, true))
-        if (pending.isEmpty()) {
-            container.addView(tv("مفيش طلبات دلوقتي.", 14f))
-        } else {
-            val allCb = CheckBox(this)
-            allCb.text = "تحديد الكل"
-            allCb.setTextColor(0xFF000000.toInt())
-            allCb.setOnCheckedChangeListener { _, on -> pendingChecks.forEach { it.isChecked = on } }
-            container.addView(allCb)
-
-            pending.forEach { d ->
-                val cb = CheckBox(this)
-                cb.text = "${nameOf(d)}\n${infoLine(d)}"
-                cb.setTextColor(0xFF000000.toInt())
-                cb.isChecked = d.id in selected
-                cb.setOnCheckedChangeListener { _, on ->
-                    if (on) selected.add(d.id) else selected.remove(d.id)
-                    refreshSel()
-                }
-                pendingChecks.add(cb)
-                container.addView(cb)
-            }
-
-            val accept = Button(this)
-            accept.isAllCaps = false
-            accept.setOnClickListener { confirm("تقبل الطلبات المحددة؟") { decide("accept") } }
-            btnAcceptSel = accept
-            container.addView(accept)
-
-            val reject = Button(this)
-            reject.isAllCaps = false
-            reject.setOnClickListener { confirm("ترفض الطلبات المحددة؟") { decide("reject") } }
-            btnRejectSel = reject
-            container.addView(reject)
-
-            val block = Button(this)
-            block.isAllCaps = false
-            block.setOnClickListener {
-                confirm("تحظر الطلبات المحددة؟ مش هيقدروا يبعتوا طلب تاني.") { decide("block") }
-            }
-            btnBlockSel = block
-            container.addView(block)
-
-            val acceptAll = Button(this)
-            acceptAll.isAllCaps = false
-            acceptAll.text = "✅ اقبل كل الطلبات (${pending.size})"
-            acceptAll.setOnClickListener {
-                confirm("تقبل كل الطلبات (${pending.size})؟") { run(pending, "accept") }
-            }
-            container.addView(acceptAll)
-            refreshSel()
-        }
-
-        // الطلاب
-        container.addView(tv("✅ طلابي المقبولين (${students.size})", 18f, true))
+        // خانة البحث (بتفلتر الطلبات والطلاب والمحظورين)
         val search = EditText(this)
-        search.hint = "🔍 دوّر بالاسم أو الرقم"
+        search.hint = "🔍 ابحث بالاسم أو الرقم"
         search.setTextColor(0xFF000000.toInt())
         search.setText(query)
         search.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) {
                 query = s?.toString() ?: ""
                 limit = 40
+                renderPending()
                 renderStudents()
+                renderBlocked()
             }
 
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
         })
         container.addView(search)
-        val box = LinearLayout(this)
-        box.orientation = LinearLayout.VERTICAL
-        listBox = box
-        container.addView(box)
-        renderStudents()
+
+        // الطلبات المعلّقة
+        val ph = tv("", 18f, true)
+        tvPendingHead = ph
+        container.addView(ph)
+        val pb = LinearLayout(this)
+        pb.orientation = LinearLayout.VERTICAL
+        pendingBox = pb
+        container.addView(pb)
+
+        // الطلاب
+        val sh = tv("", 18f, true)
+        tvStudentsHead = sh
+        container.addView(sh)
+        val sb = LinearLayout(this)
+        sb.orientation = LinearLayout.VERTICAL
+        studentsBox = sb
+        container.addView(sb)
 
         // المحظورين
-        if (blocked.isNotEmpty()) {
-            container.addView(tv("🚫 المحظورين (${blocked.size})", 18f, true))
-            blocked.forEach { d ->
-                val b = Button(this)
-                b.isAllCaps = false
-                b.text = "🚫 ${nameOf(d)}  (اضغط لإلغاء الحظر)"
-                b.setOnClickListener {
-                    confirm("تلغي الحظر عن ${nameOf(d)}؟ هيقدر يبعت طلب انضمام تاني.") {
-                        d.reference.delete()
-                            .addOnSuccessListener { load() }
-                            .addOnFailureListener {
-                                Toast.makeText(this, "فشل إلغاء الحظر", Toast.LENGTH_SHORT).show()
-                            }
-                    }
-                }
-                container.addView(b)
-            }
+        val bb = LinearLayout(this)
+        bb.orientation = LinearLayout.VERTICAL
+        blockedBox = bb
+        container.addView(bb)
+
+        renderPending()
+        renderStudents()
+        renderBlocked()
+    }
+
+    private fun renderPending() {
+        val box = pendingBox ?: return
+        box.removeAllViews()
+        pendingChecks.clear()
+        btnAcceptSel = null
+        btnRejectSel = null
+        btnBlockSel = null
+
+        val toks = tokens()
+        val shown = pending.filter { matches(it, toks) }
+        tvPendingHead?.text = "⏳ طلبات الانضمام (${countText(shown.size, pending.size)})"
+
+        if (pending.isEmpty()) {
+            box.addView(tv("مفيش طلبات دلوقتي.", 14f))
+            return
         }
+        if (shown.isEmpty()) {
+            box.addView(tv("مفيش نتيجة للبحث.", 14f))
+            return
+        }
+
+        val allCb = CheckBox(this)
+        allCb.text = "تحديد الكل"
+        allCb.setTextColor(0xFF000000.toInt())
+        allCb.setOnCheckedChangeListener { _, on -> pendingChecks.forEach { it.isChecked = on } }
+        box.addView(allCb)
+
+        shown.forEach { d ->
+            val cb = CheckBox(this)
+            cb.text = "${nameOf(d)}\n${infoLine(d)}"
+            cb.setTextColor(0xFF000000.toInt())
+            cb.isChecked = d.id in selected
+            cb.setOnCheckedChangeListener { _, on ->
+                if (on) selected.add(d.id) else selected.remove(d.id)
+                refreshSel()
+            }
+            pendingChecks.add(cb)
+            box.addView(cb)
+        }
+
+        val accept = Button(this)
+        accept.isAllCaps = false
+        accept.setOnClickListener { confirm("تقبل الطلبات المحددة؟") { decide("accept") } }
+        btnAcceptSel = accept
+        box.addView(accept)
+
+        val reject = Button(this)
+        reject.isAllCaps = false
+        reject.setOnClickListener { confirm("ترفض الطلبات المحددة؟") { decide("reject") } }
+        btnRejectSel = reject
+        box.addView(reject)
+
+        val block = Button(this)
+        block.isAllCaps = false
+        block.setOnClickListener {
+            confirm("تحظر الطلبات المحددة؟ مش هيقدروا يبعتوا طلب تاني.") { decide("block") }
+        }
+        btnBlockSel = block
+        box.addView(block)
+
+        // لو فيه بحث، "اقبل الكل" بيقبل نتايج البحث بس
+        val acceptAll = Button(this)
+        acceptAll.isAllCaps = false
+        acceptAll.text = if (toks.isEmpty()) "✅ اقبل كل الطلبات (${shown.size})"
+        else "✅ اقبل كل نتايج البحث (${shown.size})"
+        acceptAll.setOnClickListener {
+            confirm("تقبل ${shown.size} طلب؟") { run(shown, "accept") }
+        }
+        box.addView(acceptAll)
+
+        refreshSel()
     }
 
     private fun refreshSel() {
@@ -245,15 +315,12 @@ class StudentsManageActivity : AppCompatActivity() {
     }
 
     private fun renderStudents() {
-        val box = listBox ?: return
+        val box = studentsBox ?: return
         box.removeAllViews()
-        val q = query.trim().lowercase()
-        val filtered = students.filter {
-            q.isEmpty() || nameOf(it).lowercase().contains(q) ||
-                    (it.getString("name") ?: "").lowercase().contains(q) ||
-                    (it.getString("phone") ?: "").contains(q) ||
-                    (it.getString("parentPhone") ?: "").contains(q)
-        }
+        val toks = tokens()
+        val filtered = students.filter { matches(it, toks) }
+        tvStudentsHead?.text = "✅ طلابي المقبولين (${countText(filtered.size, students.size)})"
+
         if (filtered.isEmpty()) {
             box.addView(tv(if (students.isEmpty()) "لسه مفيش طلاب." else "مفيش نتيجة للبحث.", 14f))
             return
@@ -274,6 +341,34 @@ class StudentsManageActivity : AppCompatActivity() {
                 renderStudents()
             }
             box.addView(more)
+        }
+    }
+
+    private fun renderBlocked() {
+        val box = blockedBox ?: return
+        box.removeAllViews()
+        if (blocked.isEmpty()) return
+        val toks = tokens()
+        val shown = blocked.filter { matches(it, toks) }
+        box.addView(tv("🚫 المحظورين (${countText(shown.size, blocked.size)})", 18f, true))
+        if (shown.isEmpty()) {
+            box.addView(tv("مفيش نتيجة للبحث.", 14f))
+            return
+        }
+        shown.forEach { d ->
+            val b = Button(this)
+            b.isAllCaps = false
+            b.text = "🚫 ${nameOf(d)}  (اضغط لإلغاء الحظر)"
+            b.setOnClickListener {
+                confirm("تلغي الحظر عن ${nameOf(d)}؟ هيقدر يبعت طلب انضمام تاني.") {
+                    d.reference.delete()
+                        .addOnSuccessListener { load() }
+                        .addOnFailureListener {
+                            Toast.makeText(this, "فشل إلغاء الحظر", Toast.LENGTH_SHORT).show()
+                        }
+                }
+            }
+            box.addView(b)
         }
     }
 
@@ -333,7 +428,7 @@ class StudentsManageActivity : AppCompatActivity() {
         }
     }
 
-        private fun studentMenu(d: DocumentSnapshot) {
+    private fun studentMenu(d: DocumentSnapshot) {
         val phone = d.getString("phone") ?: ""
         val parent = d.getString("parentPhone") ?: ""
         AlertDialog.Builder(this)
