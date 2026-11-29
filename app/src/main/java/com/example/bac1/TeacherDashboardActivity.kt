@@ -452,7 +452,7 @@ class TeacherDashboardActivity : AppCompatActivity() {
             row, "المساعد الذكي", "أسئلة من نص الدرس أو صوره بالذكاء الاصطناعي",
             null, "🤖", "#14B8A6", "#0F766E", "#0D9488",
             dark = true
-        ) { open(AiQuestionsActivity::class.java) }
+            ) { showAiMenu() }
 
         row = newRow()
         addCard(
@@ -552,6 +552,17 @@ class TeacherDashboardActivity : AppCompatActivity() {
 
         row.addView(card)
     }
+        private fun showAiMenu() {
+        AlertDialog.Builder(this)
+            .setTitle("🤖 المساعد الذكي")
+            .setItems(arrayOf("❓ أسئلة من نص الدرس أو صوره", "📝 تلخيص الدرس (مراجعة)")) { _, which ->
+                when (which) {
+                    0 -> open(AiQuestionsActivity::class.java)
+                    1 -> open(AiSummaryActivity::class.java)
+                }
+            }
+            .show()
+        }
 
     // ربط حساب المدرس بالجهاز (للأمان)
     private fun secureTeacher() {
