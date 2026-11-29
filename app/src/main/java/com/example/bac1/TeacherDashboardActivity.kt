@@ -555,14 +555,21 @@ class TeacherDashboardActivity : AppCompatActivity() {
         private fun showAiMenu() {
         AlertDialog.Builder(this)
             .setTitle("🤖 المساعد الذكي")
-            .setItems(arrayOf("❓ أسئلة من نص الدرس أو صوره", "📝 تلخيص الدرس (مراجعة)")) { _, which ->
+            .setItems(
+                arrayOf(
+                    "❓ أسئلة من نص الدرس أو صوره",
+                    "📝 تلخيص الدرس (مراجعة)",
+                    "🧠 خريطة ذهنية"
+                )
+            ) { _, which ->
                 when (which) {
                     0 -> open(AiQuestionsActivity::class.java)
                     1 -> open(AiSummaryActivity::class.java)
+                    2 -> open(AiMindMapActivity::class.java)
                 }
             }
             .show()
-        }
+    }
 
     // ربط حساب المدرس بالجهاز (للأمان)
     private fun secureTeacher() {
