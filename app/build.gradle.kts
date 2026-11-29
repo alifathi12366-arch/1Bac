@@ -15,11 +15,8 @@ android {
         versionCode = 10
         versionName = "4.0"
 
-        buildConfigField(
-            "String",
-            "GEMINI_API_KEY",
-            "\"${System.getenv("GEMINI_API_KEY") ?: ""}\""
-        )
+        // المفتاح اتشال من التطبيق: الذكاء الاصطناعي بقى عن طريق Firebase AI Logic
+        buildConfigField("String", "GEMINI_API_KEY", "\"\"")
 
         testInstrumentationRunner =
             "androidx.test.runner.AndroidJUnitRunner"
@@ -90,6 +87,8 @@ dependencies {
     implementation("com.google.firebase:firebase-analytics")
     implementation("com.google.firebase:firebase-storage")
     implementation("com.google.firebase:firebase-ai")
+
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     implementation("com.github.bumptech.glide:glide:4.16.0")
     implementation("com.github.chrisbanes:PhotoView:2.3.0")
