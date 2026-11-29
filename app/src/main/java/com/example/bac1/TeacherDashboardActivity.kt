@@ -447,6 +447,12 @@ class TeacherDashboardActivity : AppCompatActivity() {
             null, "📚", "#0EA5E9", "#0369A1", "#0284C7",
             dark = true
         ) { open(HomeworkTeacherHomeActivity::class.java) }
+                row = newRow()
+        addCard(
+            row, "المساعد الذكي", "أسئلة من نص الدرس أو صوره بالذكاء الاصطناعي",
+            null, "🤖", "#14B8A6", "#0F766E", "#0D9488",
+            dark = true
+        ) { open(AiQuestionsActivity::class.java) }
 
         row = newRow()
         addCard(
