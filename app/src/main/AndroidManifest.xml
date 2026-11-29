@@ -152,6 +152,7 @@
     android:name=".DictionaryAdminActivity"
     android:exported="false" />
         <activity android:name=".AiQuestionsActivity" android:exported="false" />
+        <activity android:name=".AiSummaryActivity" android:exported="false" />
     </application>
 
 </manifest>
