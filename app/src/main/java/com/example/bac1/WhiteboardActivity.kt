@@ -1,46 +1,55 @@
 package com.example.bac1
 
+import android.Manifest
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.text.InputType
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowManager
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 import kotlin.math.*
 
 class BoardView(ctx: Context) : View(ctx) {
 
     enum class Tool { PEN, HIGHLIGHT, ERASER, LINE, ARROW, RECT, CIRCLE, LASER, MOVE }
-        enum class Paper { PLAIN, ENGLISH, ARABIC, GRAPH }
+    enum class Paper { PLAIN, ENGLISH, ARABIC, GRAPH }
 
     private abstract class Item
     private class PathItem(val path: Path, val paint: Paint) : Item()
     private class ShapeItem(val tool: Tool, val x1: Float, val y1: Float, val x2: Float, val y2: Float, val paint: Paint) : Item()
 
-        private class Page {
+    private class Page {
         val items = mutableListOf<Item>()
         var bgPath: String? = null
         var paper: Paper = Paper.PLAIN
-        }
+    }
 
     private val pages = mutableListOf(Page())
     var pageIndex = 0
         private set
     val pageCount get() = pages.size
-        var paper: Paper
+    var paper: Paper
         get() = pages[pageIndex].paper
         set(v) {
             pages[pageIndex].paper = v
@@ -151,7 +160,7 @@ class BoardView(ctx: Context) : View(ctx) {
     }
     fun clearPage() { pages[pageIndex].items.clear(); invalidate() }
     fun newPage() {
-                pages.add(Page().also { it.paper = pages[pageIndex].paper }); pageIndex = pages.size - 1
+        pages.add(Page().also { it.paper = pages[pageIndex].paper }); pageIndex = pages.size - 1
         refreshBg(); onPageChanged?.invoke(); invalidate()
     }
     fun prev() { if (pageIndex > 0) { pageIndex--; refreshBg(); onPageChanged?.invoke(); invalidate() } }
@@ -164,6 +173,20 @@ class BoardView(ctx: Context) : View(ctx) {
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         drawContent(Canvas(b), false)
         return b
+    }
+
+    // بيرسم لقطة للفيديو: نفس اللي ظاهر على الشاشة، من غير الإطار الرمادي، ومعاه الليزر
+    fun drawFrame(c: Canvas, outW: Int, outH: Int) {
+        val w = width.coerceAtLeast(1)
+        val h = height.coerceAtLeast(1)
+        c.save()
+        c.scale(outW.toFloat() / w, outH.toFloat() / h)
+        drawContent(c, true, false)
+        if (laserOn && System.currentTimeMillis() - laserStamp < 1200) {
+            c.drawCircle(laserX, laserY, 28f, glowPaint)
+            c.drawCircle(laserX, laserY, 12f, laserPaint)
+        }
+        c.restore()
     }
 
     private fun drawShape(c: Canvas, t: Tool, x1: Float, y1: Float, x2: Float, y2: Float, p: Paint) {
@@ -183,7 +206,8 @@ class BoardView(ctx: Context) : View(ctx) {
             else -> {}
         }
     }
-        private val paperPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+    private val paperPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dash = DashPathEffect(floatArrayOf(14f, 10f), 0f)
 
@@ -297,12 +321,12 @@ class BoardView(ctx: Context) : View(ctx) {
         }
     }
 
-    private fun drawContent(c: Canvas, withLive: Boolean) {
+    private fun drawContent(c: Canvas, withLive: Boolean, border: Boolean = withLive) {
         c.drawColor(bg)
         c.save()
         c.translate(tx, ty)
         c.scale(scale, scale)
-                drawPaper(c)
+        drawPaper(c)
 
         curBg?.let { b ->
             val w = this.width.toFloat().coerceAtLeast(1f)
@@ -323,7 +347,7 @@ class BoardView(ctx: Context) : View(ctx) {
         }
         c.restoreToCount(layer)
 
-        if (withLive) c.drawRect(0f, 0f, width * boardW, height * boardH, borderPaint)
+        if (border) c.drawRect(0f, 0f, width * boardW, height * boardH, borderPaint)
         c.restore()
     }
 
@@ -422,6 +446,7 @@ class BoardView(ctx: Context) : View(ctx) {
         return sqrt(dx * dx + dy * dy)
     }
 }
+
 class WhiteboardActivity : AppCompatActivity() {
 
     private lateinit var board: BoardView
@@ -432,6 +457,29 @@ class WhiteboardActivity : AppCompatActivity() {
     private var floating: LinearLayout? = null
     private val toolButtons = mutableMapOf<BoardView.Tool, Button>()
     private val colorViews = mutableListOf<Pair<Int, View>>()
+
+    // ---------- تسجيل الفيديو ----------
+    private val recorder by lazy { BoardRecorder(this, board) }
+    private lateinit var recBar: LinearLayout
+    private lateinit var tvRecTime: TextView
+    private lateinit var pauseBtn: Button
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private var pendingLongSide = 1280
+
+    private val timerTask = object : Runnable {
+        override fun run() {
+            val s = recorder.elapsedMs() / 1000
+            tvRecTime.text = (if (recorder.paused) "⏸ " else "🔴 ") +
+                String.format(Locale.US, "%02d:%02d", s / 60, s % 60)
+            uiHandler.postDelayed(this, 500)
+        }
+    }
+
+    private val micPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) startRecording(true, pendingLongSide)
+            else toast("من غير تصريح المايك تقدر تسجّل صورة بس")
+        }
 
     private val maxBookPages = 30
     private val bookWidth = 1400
@@ -559,6 +607,7 @@ class WhiteboardActivity : AppCompatActivity() {
             btn("🎨 خلفية") { pickBg() },
             btn("📝 نوع السبورة") { pickPaper() },
             btn("💾 صورة") { saveImage() },
+            btn("🎥 تسجيل فيديو") { toggleRecording() },
             btn("🎬 وضع الشرح") { toggleBars() },
             btn("✖ خروج") { finish() }
         ))
@@ -587,6 +636,7 @@ class WhiteboardActivity : AppCompatActivity() {
         root.addView(show, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM or Gravity.END)
             .also { it.bottomMargin = dp(24); it.rightMargin = dp(12) })
 
+        buildRecBar(root)
         buildFloating(root)
 
         board.onPageChanged = { updatePage() }
@@ -595,6 +645,172 @@ class WhiteboardActivity : AppCompatActivity() {
         selectColor(Color.BLACK)
         setContentView(root)
     }
+
+    // ---------- شريط التسجيل (فوق الشاشة بس، ومش بيظهر في الفيديو) ----------
+    private fun buildRecBar(root: FrameLayout) {
+        val bar = LinearLayout(this)
+        bar.orientation = LinearLayout.HORIZONTAL
+        bar.gravity = Gravity.CENTER_VERTICAL
+        bar.setBackgroundColor(0xEEB71C1C.toInt())
+        bar.setPadding(dp(10), dp(4), dp(10), dp(4))
+        bar.visibility = View.GONE
+
+        val t = TextView(this)
+        t.setTextColor(Color.WHITE)
+        t.textSize = 16f
+        t.text = "🔴 00:00"
+        t.setPadding(0, 0, dp(12), 0)
+        bar.addView(t)
+
+        val p = btn("⏸ إيقاف مؤقت") { togglePause() }
+        bar.addView(p)
+        bar.addView(btn("⏹ إنهاء وحفظ") { stopRecording(false) })
+
+        root.addView(bar, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+            .also { it.topMargin = dp(4) })
+        recBar = bar
+        tvRecTime = t
+        pauseBtn = p
+    }
+
+    private fun toggleRecording() {
+        if (recorder.recording) {
+            stopRecording(false)
+            return
+        }
+        if (Build.VERSION.SDK_INT < 29) {
+            toast("تسجيل الفيديو محتاج أندرويد 10 أو أحدث")
+            return
+        }
+        recordDialog()
+    }
+
+    private fun recordDialog() {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(20), dp(8), dp(20), 0)
+
+        fun group(title: String, vararg names: String): RadioGroup {
+            val t = TextView(this)
+            t.text = title
+            t.textSize = 15f
+            t.setPadding(0, dp(10), 0, dp(4))
+            box.addView(t)
+            val g = RadioGroup(this)
+            names.forEachIndexed { i, n ->
+                val rb = RadioButton(this)
+                rb.id = View.generateViewId()
+                rb.text = n
+                g.addView(rb)
+                if (i == 0) g.check(rb.id)
+            }
+            box.addView(g)
+            return g
+        }
+
+        val typeG = group("نوع التسجيل", "🎙️ صورة وصوت (من المايك)", "🖼️ صورة بس")
+        val qualG = group("الجودة", "720p (حجم أقل)", "1080p (أوضح)")
+
+        val note = TextView(this)
+        note.text = "التسجيل بيقف لو خرجت من السبورة (زي ما تفتح كتاب أو صور)، فجهّز كل حاجة قبل ما تبدأ."
+        note.textSize = 12f
+        note.setPadding(0, dp(12), 0, 0)
+        box.addView(note)
+
+        AlertDialog.Builder(this)
+            .setTitle("🎥 تسجيل فيديو")
+            .setView(box)
+            .setPositiveButton("ابدأ التسجيل") { _, _ ->
+                val audio = typeG.indexOfChild(typeG.findViewById(typeG.checkedRadioButtonId)) == 0
+                val longSide =
+                    if (qualG.indexOfChild(qualG.findViewById(qualG.checkedRadioButtonId)) == 1) 1920 else 1280
+                if (audio && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED
+                ) {
+                    pendingLongSide = longSide
+                    micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                } else {
+                    startRecording(audio, longSide)
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun startRecording(audio: Boolean, longSide: Int) {
+        val err = recorder.start(audio, longSide, if (longSide >= 1920) 8_000_000 else 4_000_000)
+        if (err != null) {
+            toast(err)
+            return
+        }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        pauseBtn.text = "⏸ إيقاف مؤقت"
+        recBar.visibility = View.VISIBLE
+        uiHandler.removeCallbacks(timerTask)
+        uiHandler.post(timerTask)
+        toast(if (audio) "بدأ التسجيل 🎙️ (صورة وصوت)" else "بدأ التسجيل (صورة بس)")
+    }
+
+    private fun togglePause() {
+        if (!recorder.recording) return
+        if (recorder.paused) {
+            recorder.resume()
+            pauseBtn.text = "⏸ إيقاف مؤقت"
+        } else {
+            recorder.pause()
+            pauseBtn.text = "▶ استكمال"
+        }
+    }
+
+    // silent = true لما التسجيل بيقف لوحده (خروج من الشاشة)
+    private fun stopRecording(silent: Boolean) {
+        if (!recorder.recording) return
+        uiHandler.removeCallbacks(timerTask)
+        recBar.visibility = View.GONE
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        val f = recorder.stop()
+        val app = applicationContext
+        if (f == null) {
+            Toast.makeText(app, "التسجيل قصير جدًا أو حصل خطأ، ما اتحفظش", Toast.LENGTH_LONG).show()
+            return
+        }
+        val dlg = if (silent) null else progress("بحفظ الفيديو في المعرض...")
+        Thread {
+            val uri = recorder.saveToGallery(f)
+            runOnUiThread {
+                dlg?.dismiss()
+                if (uri == null) {
+                    Toast.makeText(app, "تعذّر حفظ الفيديو", Toast.LENGTH_LONG).show()
+                } else if (silent || isFinishing || isDestroyed) {
+                    Toast.makeText(app, "اتوقف التسجيل واتحفظ اللي اتسجّل في المعرض (Movies/1Bac) ✅", Toast.LENGTH_LONG).show()
+                } else {
+                    showSaved(uri)
+                }
+            }
+        }.start()
+    }
+
+    private fun showSaved(uri: Uri) {
+        AlertDialog.Builder(this)
+            .setTitle("✅ تم حفظ الفيديو")
+            .setMessage("اتحفظ في المعرض (فولدر Movies/1Bac).")
+            .setPositiveButton("📤 مشاركة") { _, _ ->
+                val i = Intent(Intent.ACTION_SEND)
+                i.type = "video/mp4"
+                i.putExtra(Intent.EXTRA_STREAM, uri)
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                startActivity(Intent.createChooser(i, "مشاركة الفيديو"))
+            }
+            .setNegativeButton("تمام", null)
+            .show()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (recorder.recording) stopRecording(true)
+    }
+
     private fun pickPaper() {
         val names = arrayOf("⬜ بيضاء", "📝 سطور إنجليزي", "📜 سطور عربي", "📈 رسم بياني")
         val values = BoardView.Paper.values()
@@ -606,7 +822,7 @@ class WhiteboardActivity : AppCompatActivity() {
             }
             .show()
     }
-    
+
     private fun buildFloating(root: FrameLayout) {
         val f = LinearLayout(this)
         f.orientation = LinearLayout.VERTICAL
@@ -654,8 +870,9 @@ class WhiteboardActivity : AppCompatActivity() {
         pr.addView(mini("▶") { board.next() }, LinearLayout.LayoutParams(0, dp(38), 1f))
         f.addView(pr)
 
+        f.addView(mini("🎥 تسجيل") { toggleRecording() })
         f.addView(mini("📋 الأدوات كاملة") { toggleBars() })
-                f.addView(mini("✖ إخفاء اللوحة") { setFloatingShown(false) })
+        f.addView(mini("✖ إخفاء اللوحة") { setFloatingShown(false) })
 
         var dx = 0f
         var dy = 0f
@@ -671,7 +888,7 @@ class WhiteboardActivity : AppCompatActivity() {
         }
         root.addView(f, FrameLayout.LayoutParams(dp(110), -2, Gravity.TOP or Gravity.START)
             .also { it.leftMargin = dp(8); it.topMargin = dp(80) })
-                val reopen = Button(this)
+        val reopen = Button(this)
         reopen.text = "🛠️"
         reopen.alpha = 0.6f
         reopen.visibility = View.GONE
@@ -687,7 +904,8 @@ class WhiteboardActivity : AppCompatActivity() {
             ?.forEach { it.delete() }
         super.onDestroy()
     }
-        private var floatingWanted = true
+
+    private var floatingWanted = true
 
     private fun setFloatingShown(show: Boolean) {
         floatingWanted = show
@@ -707,7 +925,6 @@ class WhiteboardActivity : AppCompatActivity() {
             if (hidden && !floatingWanted) View.VISIBLE else View.GONE
         window.decorView.findViewWithTag<View>("showBtn").visibility = if (hidden) View.VISIBLE else View.GONE
     }
-    
 
     private fun pickBg() {
         AlertDialog.Builder(this).setTitle("لون الخلفية")
