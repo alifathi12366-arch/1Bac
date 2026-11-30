@@ -83,14 +83,29 @@ class TeacherGroupsActivity : AppCompatActivity() {
                 if (groups.isEmpty()) container.addView(tv("لا توجد مجموعات.", 14f))
                 groups.forEach { g ->
                     val n = (g.get("studentNames") as? List<*>)?.size ?: 0
+                    val row = LinearLayout(this)
+                    row.orientation = LinearLayout.HORIZONTAL
+
                     val b = Button(this)
                     b.isAllCaps = false
                     b.text = "${g.getString("name") ?: ""} · $n طالب"
+                    b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     b.setOnClickListener {
                         startActivity(Intent(this, GroupEditActivity::class.java)
                             .putExtra("groupId", g.id))
                     }
-                    container.addView(b)
+                    row.addView(b)
+
+                    val stats = Button(this)
+                    stats.isAllCaps = false
+                    stats.text = "📊 متابعة"
+                    stats.setOnClickListener {
+                        startActivity(Intent(this, GroupStatsActivity::class.java)
+                            .putExtra("groupId", g.id))
+                    }
+                    row.addView(stats)
+
+                    container.addView(row)
                 }
             }
             .addOnFailureListener { container.addView(tv("تعذّر التحميل", 14f)) }
