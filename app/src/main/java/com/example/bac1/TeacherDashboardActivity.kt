@@ -453,6 +453,11 @@ class TeacherDashboardActivity : AppCompatActivity() {
             null, "🤖", "#14B8A6", "#0F766E", "#0D9488",
             dark = true
             ) { showAiMenu() }
+                row = newRow()
+        addCard(
+            row, "متابعة الدفع", "مين دفع ومين ميعاده قرب ومين اتأخر",
+            null, "💰", "#FFF1C9", "#FFE08A", "#B8860B"
+        ) { open(PaymentsActivity::class.java) }
 
         row = newRow()
         addCard(
