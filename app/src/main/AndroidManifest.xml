@@ -156,6 +156,7 @@
         <activity android:name=".AiSummaryActivity" android:exported="false" />
         <activity android:name=".AiMindMapActivity" android:exported="false" />
         <activity android:name=".GroupStatsActivity" android:exported="false" />
+        <activity android:name=".PaymentsActivity" android:exported="false" />
     </application>
 
 </manifest>
