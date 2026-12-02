@@ -25,6 +25,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.TextViewCompat
 import com.google.firebase.firestore.AggregateSource
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import java.net.URLEncoder
 import java.util.Locale
@@ -118,23 +119,33 @@ class TeacherDashboardActivity : AppCompatActivity() {
         checkSubscription()
     }
 
-    // ---------- التحقق من الاشتراك ----------
+    // ---------- التحقق من الاشتراك بوقت السيرفر ----------
     private fun checkSubscription() {
         val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
         val code = prefs.getString("teacher_code", "") ?: ""
         val name = prefs.getString("teacher_name", "") ?: ""
         if (code.isEmpty()) return
 
-        // لو انتهى قبل كده يظهر فورًا من الكاش
         if (prefs.getBoolean("teacher_expired", false)) {
             showExpiredDialog(name, code)
         }
 
-        // الإنفاذ الحقيقي في الـ Rules، وده للعرض بس
-        verifyCodeExpiry(
-            FirebaseFirestore.getInstance(), prefs, code, name,
-            System.currentTimeMillis()
-        )
+        val db = FirebaseFirestore.getInstance()
+        val clockRef = db.collection("serverClock").document("ping_$code")
+
+        clockRef.set(mapOf("ts" to FieldValue.serverTimestamp()))
+            .addOnSuccessListener {
+                clockRef.get().addOnSuccessListener { clockSnap ->
+                    val serverNow = clockSnap.getTimestamp("ts")?.toDate()?.time
+                        ?: System.currentTimeMillis()
+                    verifyCodeExpiry(db, prefs, code, name, serverNow)
+                }.addOnFailureListener {
+                    verifyCodeExpiry(db, prefs, code, name, System.currentTimeMillis())
+                }
+            }
+            .addOnFailureListener {
+                verifyCodeExpiry(db, prefs, code, name, System.currentTimeMillis())
+            }
     }
 
     private fun verifyCodeExpiry(
@@ -447,19 +458,21 @@ class TeacherDashboardActivity : AppCompatActivity() {
             null, "📚", "#0EA5E9", "#0369A1", "#0284C7",
             dark = true
         ) { open(HomeworkTeacherHomeActivity::class.java) }
-                row = newRow()
+
+        row = newRow()
         addCard(
             row, "المساعد الذكي", "أسئلة من نص الدرس أو صوره بالذكاء الاصطناعي",
             null, "🤖", "#14B8A6", "#0F766E", "#0D9488",
             dark = true
-            ) { showAiMenu() }
-                row = newRow()
+        ) { showAiMenu() }
+
+        row = newRow()
         addCard(
             row, "متابعة الدفع", "مين دفع ومين ميعاده قرب ومين اتأخر",
             null, "💰", "#FFF1C9", "#FFE08A", "#B8860B"
         ) { open(PaymentsActivity::class.java) }
 
-                row = newRow()
+        row = newRow()
         addCard(
             row, "السبورة الذكية", "اكتب وشرح درسك بكل سهولة",
             null, "🖊️", "#7A33E0", "#4F1AA0", "#5A2BC8",
@@ -474,12 +487,16 @@ class TeacherDashboardActivity : AppCompatActivity() {
     }
 
     private fun addCard(
-
-    private fun addCard(
-        row: LinearLayout, title: String, sub: String,
-        sticker: Bitmap?, emoji: String?,
-        c1: String, c2: String, accent: String,
-        dark: Boolean = false, size: Int = 64,
+        row: LinearLayout,
+        title: String,
+        sub: String,
+        sticker: Bitmap?,
+        emoji: String?,
+        c1: String,
+        c2: String,
+        accent: String,
+        dark: Boolean = false,
+        size: Int = 64,
         onClick: () -> Unit
     ) {
         val card = FrameLayout(this)
@@ -565,7 +582,8 @@ class TeacherDashboardActivity : AppCompatActivity() {
 
         row.addView(card)
     }
-        private fun showAiMenu() {
+
+    private fun showAiMenu() {
         AlertDialog.Builder(this)
             .setTitle("🤖 المساعد الذكي")
             .setItems(
