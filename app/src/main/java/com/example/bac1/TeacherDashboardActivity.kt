@@ -459,18 +459,21 @@ class TeacherDashboardActivity : AppCompatActivity() {
             null, "💰", "#FFF1C9", "#FFE08A", "#B8860B"
         ) { open(PaymentsActivity::class.java) }
 
-        row = newRow()
+                row = newRow()
         addCard(
             row, "السبورة الذكية", "اكتب وشرح درسك بكل سهولة",
             null, "🖊️", "#7A33E0", "#4F1AA0", "#5A2BC8",
             dark = true
         ) { open(WhiteboardActivity::class.java) }
-    }
-                row = newRow()
+
+        row = newRow()
         addCard(
             row, "ملفاتي", "كتبك ومذكراتك وملفاتك وابحث فيها بعنوان",
             null, "🗂️", "#E0F2FE", "#BAE6FD", "#0284C7"
         ) { open(TeacherLibraryActivity::class.java) }
+    }
+
+    private fun addCard(
 
     private fun addCard(
         row: LinearLayout, title: String, sub: String,
