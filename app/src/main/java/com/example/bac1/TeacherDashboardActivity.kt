@@ -466,6 +466,11 @@ class TeacherDashboardActivity : AppCompatActivity() {
             dark = true
         ) { open(WhiteboardActivity::class.java) }
     }
+            row = newRow()
+        addCard(
+            row, "مكتبتي", "كتبك ومذكراتك وملفاتك وابحث فيها بعنوان",
+            null, "🗂️", "#E0F2FE", "#BAE6FD", "#0284C7"
+        ) { open(LibraryActivity::class.java) }
 
     private fun addCard(
         row: LinearLayout, title: String, sub: String,
