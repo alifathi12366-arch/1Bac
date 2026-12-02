@@ -644,6 +644,8 @@ class WhiteboardActivity : AppCompatActivity() {
         selectTool(BoardView.Tool.PEN)
         selectColor(Color.BLACK)
         setContentView(root)
+                intent.getStringExtra("libPdf")?.let { p -> root.post { startPdf(Uri.fromFile(File(p))) } }
+        intent.getStringExtra("libImage")?.let { p -> root.post { startImages(listOf(Uri.fromFile(File(p)))) } }
     }
 
     // ---------- شريط التسجيل (فوق الشاشة بس، ومش بيظهر في الفيديو) ----------
