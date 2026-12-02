@@ -239,13 +239,13 @@ class TeacherLibraryActivity : AppCompatActivity() {
             box.addView(tv("مفيش نتيجة للبحث.", 14f))
             return
         }
-        shown.forEach { it ->
+                shown.forEach { item ->
             val b = Button(this)
             b.isAllCaps = false
-            b.text = "${iconOf(it.mime)} ${it.title}\n${cats[it.cat]} · ${fmtSize(it.size)} · ${dateFmt.format(it.addedAt)}"
-            b.setOnClickListener { itemMenu(it) }
+            b.text = "${iconOf(item.mime)} ${item.title}\n${cats[item.cat]} · ${fmtSize(item.size)} · ${dateFmt.format(item.addedAt)}"
+            b.setOnClickListener { itemMenu(item) }
             box.addView(b)
-        }
+                }
     }
 
     // ---------- إضافة الملفات ----------
