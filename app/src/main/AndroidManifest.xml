@@ -157,6 +157,17 @@
         <activity android:name=".AiMindMapActivity" android:exported="false" />
         <activity android:name=".GroupStatsActivity" android:exported="false" />
         <activity android:name=".PaymentsActivity" android:exported="false" />
+        <activity android:name=".LibraryActivity" android:exported="false" />
+
+<provider
+    android:name=".LibraryFileProvider"
+    android:authority="${applicationId}.libprovider"
+    android:exported="false"
+    android:grantUriPermissions="true">
+    <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/library_paths" />
+</provider>
     </application>
 
 </manifest>
