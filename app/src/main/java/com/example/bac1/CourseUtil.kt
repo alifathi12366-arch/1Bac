@@ -81,7 +81,8 @@ object CourseUtil {
     }
 
     // الدروس اللي تظهر للطالب حسب مجموعاته (الدرس من غير مجموعات = للكل)
-    fun visible(lessons: List<Lesson>, myGroups: Set<String>): List<Lesson> =
+        // المنصة نفسها هي الفصل، فكل الدروس بتظهر لكل طلابها (الربط بالمجموعات اتلغى)
+    fun visible(lessons: List<Lesson>, myGroups: Set<String>): List<Lesson> = lessons
         lessons.filter { it.groups.isEmpty() || it.groups.any { g -> g in myGroups } }
 
     // الدرس من غير امتحان بيعتبر مكتمل لكل الطلاب
