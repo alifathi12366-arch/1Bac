@@ -37,7 +37,7 @@ class CourseLessonsActivity : AppCompatActivity() {
         body.addView(LeagueUi.note(this, msg))
     }
 
-    private fun load() {
+        private fun load() {
         message("جارٍ التحميل...")
         db.collection("courses").document(courseId).get()
             .addOnSuccessListener { c ->
@@ -47,21 +47,17 @@ class CourseLessonsActivity : AppCompatActivity() {
                 }
                 val title = c.getString("title") ?: ""
                 val pass = (c.getLong("passPercent") ?: 60L).toInt()
-                val code = c.getString("teacherCode") ?: ""
-                val all = CourseUtil.parseLessons(c.get("lessons"))
-                CourseUtil.myGroups(db, code, studentName) { mine ->
-                    val lessons = CourseUtil.visible(all, mine)
-                    db.collection("courseProgress").document("${courseId}_$playerKey").get()
-                        .addOnSuccessListener { p ->
-                            val passed = (p.get("passed") as? List<*>)
-                                ?.mapNotNull { it as? String }?.toSet() ?: emptySet()
-                            show(title, pass, lessons, passed, p.get("scores") as? Map<*, *>)
-                        }
-                        .addOnFailureListener { show(title, pass, lessons, emptySet(), null) }
-                }
+                val lessons = CourseUtil.parseLessons(c.get("lessons"))
+                db.collection("courseProgress").document("${courseId}_$playerKey").get()
+                    .addOnSuccessListener { p ->
+                        val passed = (p.get("passed") as? List<*>)
+                            ?.mapNotNull { it as? String }?.toSet() ?: emptySet()
+                        show(title, pass, lessons, passed, p.get("scores") as? Map<*, *>)
+                    }
+                    .addOnFailureListener { show(title, pass, lessons, emptySet(), null) }
             }
             .addOnFailureListener { message("تعذّر الاتصال، تحقق من الإنترنت وحاول تاني.") }
-    }
+        }
 
     private fun show(
         title: String, pass: Int, lessons: List<CourseUtil.Lesson>,
