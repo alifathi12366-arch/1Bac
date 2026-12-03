@@ -88,8 +88,8 @@ class GroupStatsActivity : AppCompatActivity() {
         setContentView(R.layout.activity_admin_questions)
         container = findViewById(R.id.adminContainer)
         code = getSharedPreferences("bac1_prefs", MODE_PRIVATE).getString("teacher_code", "") ?: ""
-        groupId = intent.getStringExtra("groupId") ?: ""
-        if (groupId.isEmpty() || code.isEmpty()) {
+        groupId = code
+        if (code.isEmpty()) {
             finish()
             return
         }
@@ -98,28 +98,20 @@ class GroupStatsActivity : AppCompatActivity() {
         loadGroup()
     }
 
-    private fun loadGroup() {
-        db.collection("teacherGroups").document(groupId).get()
-            .addOnSuccessListener { d ->
-                if (!d.exists() || d.getString("teacherCode") != code) {
-                    toast("المجموعة مش موجودة")
-                    finish()
-                    return@addOnSuccessListener
-                }
-                groupName = d.getString("name") ?: "مجموعة"
-                names = (d.get("studentNames") as? List<*>)
-                    ?.mapNotNull { it as? String }
-                    ?.map { it.trim() }
-                    ?.filter { it.isNotEmpty() }
-                    ?.distinct()
-                    ?.sorted() ?: emptyList()
+        private fun loadGroup() {
+        val pn = getSharedPreferences("bac1_prefs", MODE_PRIVATE).getString("platform_name", "") ?: ""
+        groupName = if (pn.isEmpty()) "المنصة الرئيسية" else pn
+        db.collection("users").whereEqualTo("joined_teacher_code", code).get()
+            .addOnSuccessListener { r ->
+                names = r.documents.mapNotNull { it.getString("name") }
+                    .map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
                 render()
             }
             .addOnFailureListener {
                 container.removeAllViews()
                 container.addView(tv("تعذّر التحميل، تحقق من الإنترنت", 14f))
             }
-    }
+        }
 
     // ---------- العرض ----------
     private fun render() {
@@ -235,7 +227,7 @@ class GroupStatsActivity : AppCompatActivity() {
             cb(null)
             return
         }
-        db.collection("attendanceSessions").whereEqualTo("groupId", groupId).get()
+                db.collection("attendanceSessions").whereEqualTo("teacherCode", code).get()
             .addOnSuccessListener { r ->
                 val sess = HashMap<String, Sess>()
                 attendedBy.clear()
