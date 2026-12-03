@@ -25,35 +25,41 @@ class GroupAttendanceActivity : AppCompatActivity() {
             return t
         }
 
-        val groupId = intent.getStringExtra("groupId") ?: ""
+        val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
+        val code = prefs.getString("teacher_code", "") ?: ""
+        val platform = (prefs.getString("platform_name", "") ?: "").ifEmpty { "المنصة الرئيسية" }
         val db = FirebaseFirestore.getInstance()
         container.addView(tv("📋 سجل الحضور", 22f, true))
+        if (code.isEmpty()) return
 
-        db.collection("teacherGroups").document(groupId).get().addOnSuccessListener { g ->
-            val all = (g.get("studentNames") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
-            container.addView(tv("${g.getString("name") ?: ""} · ${all.size} طالب", 15f))
+        db.collection("users").whereEqualTo("joined_teacher_code", code).get()
+            .addOnSuccessListener { us ->
+                val all = us.documents.mapNotNull { it.getString("name") }
+                    .map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+                container.addView(tv("$platform · ${all.size} طالب", 15f))
 
-            db.collection("attendanceSessions").whereEqualTo("groupId", groupId).get()
-                .addOnSuccessListener { res ->
-                    if (res.isEmpty) {
-                        container.addView(tv("لا توجد حصص مسجلة بعد.", 14f))
-                        return@addOnSuccessListener
+                db.collection("attendanceSessions").whereEqualTo("teacherCode", code).get()
+                    .addOnSuccessListener { res ->
+                        if (res.isEmpty) {
+                            container.addView(tv("لا توجد حصص مسجلة بعد.", 14f))
+                            return@addOnSuccessListener
+                        }
+                        val sessions = res.documents.groupBy {
+                            "${it.getString("date") ?: ""}  ${it.getString("slot") ?: ""}"
+                        }
+                        sessions.keys.sortedDescending().forEach { key ->
+                            val present = sessions[key]!!.mapNotNull { it.getString("studentName") }.toSet()
+                            val absent = all.filter { it !in present }
+                            container.addView(tv("📅 $key", 17f, true))
+                            container.addView(tv("✅ حضر (${present.size}): ${present.joinToString("، ")}", 14f, false, 0xFF2E7D32.toInt()))
+                            container.addView(tv(
+                                if (absent.isEmpty()) "كل الطلاب حضروا 🎉"
+                                else "❌ غاب (${absent.size}): ${absent.joinToString("، ")}",
+                                14f, false, 0xFFC62828.toInt()))
+                        }
                     }
-                    val sessions = res.documents.groupBy {
-                        "${it.getString("date") ?: ""}  ${it.getString("slot") ?: ""}"
-                    }
-                    sessions.keys.sortedDescending().forEach { key ->
-                        val present = sessions[key]!!.mapNotNull { it.getString("studentName") }.toSet()
-                        val absent = all.filter { it !in present }
-                        container.addView(tv("📅 $key", 17f, true))
-                        container.addView(tv("✅ حضر (${present.size}): ${present.joinToString("، ")}", 14f, false, 0xFF2E7D32.toInt()))
-                        container.addView(tv(
-                            if (absent.isEmpty()) "كل الطلاب حضروا 🎉"
-                            else "❌ غاب (${absent.size}): ${absent.joinToString("، ")}",
-                            14f, false, 0xFFC62828.toInt()))
-                    }
-                }
-                .addOnFailureListener { container.addView(tv("تعذّر التحميل", 14f)) }
-        }
+                    .addOnFailureListener { container.addView(tv("تعذّر تحميل الحضور", 14f)) }
+            }
+            .addOnFailureListener { container.addView(tv("تعذّر تحميل الطلاب", 14f)) }
     }
 }
