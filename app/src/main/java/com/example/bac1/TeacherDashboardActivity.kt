@@ -398,10 +398,10 @@ class TeacherDashboardActivity : AppCompatActivity() {
         ) { open(HonorActivity::class.java) }
 
         row = newRow()
-        addCard(
-            row, "مجموعاتي", "إدارة المجموعات والحصص",
+                addCard(
+            row, "جدول وحضور المنصة", "مواعيد الحصص وسجل الحضور والغياب",
             spr(308, 715, 151, 125), null, "#E3D8FE", "#D0BCFC", "#6A3CD6"
-        ) { open(TeacherGroupsActivity::class.java) }
+        ) { open(PlatformScheduleActivity::class.java) }
         addCard(
             row, "أكتر الأسئلة غلطًا", "راجع الأخطاء الشائعة",
             null, "❌", "#FDE8DC", "#FDD5BD", "#E5413A"
@@ -476,6 +476,11 @@ class TeacherDashboardActivity : AppCompatActivity() {
             row, "ملفاتي", "كتبك ومذكراتك وملفاتك وابحث فيها بعنوان",
             null, "🗂️", "#E0F2FE", "#BAE6FD", "#0284C7"
         ) { open(TeacherLibraryActivity::class.java) }
+                row = newRow()
+        addCard(
+            row, "متابعة الطلاب", "حضور ودرجات كل طالب وترتيب المنصة",
+            null, "📊", "#D3E8FF", "#BEDDFD", "#2F6BEA"
+        ) { open(GroupStatsActivity::class.java) }
     }
 
     private fun addCard(
