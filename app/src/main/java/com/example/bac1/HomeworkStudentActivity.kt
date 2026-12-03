@@ -73,41 +73,37 @@ class HomeworkStudentActivity : AppCompatActivity() {
     }
 
     // ---------- التحميل ----------
-    private fun load() {
+        private fun load() {
         if (teacherCode.isEmpty()) {
             message("تعذّر تحديد المدرس")
             return
         }
         HomeworkUtil.serverOffset(db, playerKey) { off ->
             offset = off
-            CourseUtil.myGroups(db, teacherCode, studentName) { mine ->
-                db.collection("homeworks").whereEqualTo("teacherCode", teacherCode).get()
-                    .addOnSuccessListener { snap ->
-                        hws = snap.documents.mapNotNull { d ->
-                            val gs = (d.get("groups") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
-                            if (gs.isNotEmpty() && gs.none { it in mine }) null
-                            else Hw(
-                                d.id, d.getString("title") ?: "", d.getLong("deadline") ?: 0L,
-                                CourseUtil.parseQuestions(d.get("questions"))
-                            )
-                        }
-                        db.collection("homeworkSubmissions").whereEqualTo("studentId", playerKey).get()
-                            .addOnSuccessListener { r ->
-                                subs.clear()
-                                for (s in r.documents) {
-                                    val id = s.getString("homeworkId") ?: continue
-                                    subs[id] = Sub(
-                                        (s.getLong("score") ?: 0L).toInt(), (s.getLong("total") ?: 0L).toInt(),
-                                        (s.get("answers") as? List<*>)?.map { (it as? Number)?.toInt() ?: -1 } ?: emptyList()
-                                    )
-                                }
-                                screen = "list"
-                                render()
-                            }
-                            .addOnFailureListener { message("تعذّر الاتصال، تحقق من الإنترنت وحاول تاني.") }
+            db.collection("homeworks").whereEqualTo("teacherCode", teacherCode).get()
+                .addOnSuccessListener { snap ->
+                    hws = snap.documents.map { d ->
+                        Hw(
+                            d.id, d.getString("title") ?: "", d.getLong("deadline") ?: 0L,
+                            CourseUtil.parseQuestions(d.get("questions"))
+                        )
                     }
-                    .addOnFailureListener { message("تعذّر الاتصال، تحقق من الإنترنت وحاول تاني.") }
-            }
+                    db.collection("homeworkSubmissions").whereEqualTo("studentId", playerKey).get()
+                        .addOnSuccessListener { r ->
+                            subs.clear()
+                            for (s in r.documents) {
+                                val id = s.getString("homeworkId") ?: continue
+                                subs[id] = Sub(
+                                    (s.getLong("score") ?: 0L).toInt(), (s.getLong("total") ?: 0L).toInt(),
+                                    (s.get("answers") as? List<*>)?.map { (it as? Number)?.toInt() ?: -1 } ?: emptyList()
+                                )
+                            }
+                            screen = "list"
+                            render()
+                        }
+                        .addOnFailureListener { message("تعذّر الاتصال، تحقق من الإنترنت وحاول تاني.") }
+                }
+                .addOnFailureListener { message("تعذّر الاتصال، تحقق من الإنترنت وحاول تاني.") }
         }
     }
 
