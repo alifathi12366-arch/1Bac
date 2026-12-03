@@ -159,34 +159,22 @@ class PaymentsActivity : AppCompatActivity() {
     }
 
     // ---------- التحميل ----------
-    private fun loadGroups() {
-        db.collection("teacherGroups").whereEqualTo("teacherCode", code).get()
+        private fun loadGroups() {
+        db.collection("users").whereEqualTo("joined_teacher_code", code).get()
             .addOnSuccessListener { r ->
-                groups = r.documents.map { d ->
-                    Grp(
-                        d.id, d.getString("name") ?: "مجموعة",
-                        (d.get("studentNames") as? List<*>)
-                            ?.mapNotNull { it as? String }
-                            ?.map { it.trim() }
-                            ?.filter { it.isNotEmpty() }
-                            ?.distinct()?.sorted() ?: emptyList()
-                    )
-                }.sortedBy { it.name }
-                if (groups.isEmpty()) {
-                    container.removeAllViews()
-                    container.addView(tv("💰 متابعة الدفع", 22f, true))
-                    container.addView(tv("لسه مفيش مجموعات. اعمل مجموعة وضيف لها طلاب الأول.", 14f))
-                    return@addOnSuccessListener
-                }
-                val last = getSharedPreferences("bac1_prefs", MODE_PRIVATE).getString("pay_last_group", "") ?: ""
-                selectGroup(groups.firstOrNull { it.id == last } ?: groups[0])
+                val names = r.documents.mapNotNull { it.getString("name") }
+                    .map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+                val pn = getSharedPreferences("bac1_prefs", MODE_PRIVATE).getString("platform_name", "") ?: ""
+                groups = listOf(Grp(code, if (pn.isEmpty()) "المنصة الرئيسية" else pn, names))
+                selectGroup(groups[0])
             }
             .addOnFailureListener {
                 container.removeAllViews()
                 container.addView(tv("💰 متابعة الدفع", 22f, true))
                 container.addView(tv("تعذّر التحميل، تحقق من الإنترنت", 14f))
             }
-    }
+        }
+
 
     private fun docId(g: Grp) = "${code}_${g.id}"
 
