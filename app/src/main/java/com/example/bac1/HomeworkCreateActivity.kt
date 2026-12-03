@@ -11,7 +11,6 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -28,14 +27,12 @@ class HomeworkCreateActivity : AppCompatActivity() {
 
     private val db = FirebaseFirestore.getInstance()
     private val drafts = mutableListOf<HomeworkUtil.Draft>()
-    private val groupChecks = mutableListOf<CheckBox>()
     private val actionBtns = mutableListOf<Button>()
     private var deadlineMs = 0L
     private var busy = false
 
     private lateinit var etTitle: EditText
     private lateinit var tvDeadline: TextView
-    private lateinit var groupsBox: LinearLayout
     private lateinit var tvStatus: TextView
     private lateinit var tvCount: TextView
     private lateinit var previewBox: LinearLayout
@@ -98,8 +95,11 @@ class HomeworkCreateActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_admin_questions)
         val container = findViewById<LinearLayout>(R.id.adminContainer)
+        val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
+        val platform = (prefs.getString("platform_name", "") ?: "").ifEmpty { "المنصة الرئيسية" }
 
         container.addView(label("📚 واجب جديد", 22f))
+        container.addView(label("👥 الواجب هيوصل لكل طلاب: $platform", 13f))
 
         container.addView(label("عنوان الواجب"))
         etTitle = EditText(this)
@@ -116,11 +116,6 @@ class HomeworkCreateActivity : AppCompatActivity() {
         tvDeadline.setPadding(dp(12), dp(12), dp(12), dp(12))
         tvDeadline.setOnClickListener { pickDeadline() }
         container.addView(tvDeadline)
-
-        container.addView(label("👥 حدد مجموعة أو أكثر للواجب:"))
-        groupsBox = LinearLayout(this)
-        groupsBox.orientation = LinearLayout.VERTICAL
-        container.addView(groupsBox)
 
         container.addView(label("📝 الأسئلة", 20f))
         container.addView(label("اختار طريقة أو أكتر لإضافة الأسئلة:", 13f))
@@ -148,8 +143,6 @@ class HomeworkCreateActivity : AppCompatActivity() {
         btnPublish.layoutParams = lp
         btnPublish.setOnClickListener { publish() }
         container.addView(btnPublish)
-
-        loadGroups()
     }
 
     private fun openQuestionBankPicker() {
@@ -168,33 +161,6 @@ class HomeworkCreateActivity : AppCompatActivity() {
         } else {
             Toast.makeText(this, err ?: "ما قدرتش أقرا أسئلة من الصورة", Toast.LENGTH_LONG).show()
         }
-    }
-
-    private fun loadGroups() {
-        val code = getSharedPreferences("bac1_prefs", MODE_PRIVATE).getString("teacher_code", "") ?: ""
-        db.collection("teacherGroups").whereEqualTo("teacherCode", code).get()
-            .addOnSuccessListener { gs ->
-                groupsBox.removeAllViews()
-                groupChecks.clear()
-                val list = gs.documents.map { Pair(it.id, it.getString("name") ?: "مجموعة") }
-                    .sortedBy { it.second }
-                if (list.isEmpty()) {
-                    groupsBox.addView(label("لا توجد مجموعات مسجلة حالياً.", 14f))
-                    return@addOnSuccessListener
-                }
-                list.forEach { (gid, name) ->
-                    val cb = CheckBox(this)
-                    cb.text = name
-                    cb.tag = gid
-                    cb.isEnabled = true
-                    cb.setTextColor(0xFF000000.toInt())
-                    groupsBox.addView(cb)
-                    groupChecks.add(cb)
-                }
-            }
-            .addOnFailureListener {
-                groupsBox.addView(label("تعذّر تحميل المجموعات", 14f))
-            }
     }
 
     private fun pickDeadline() {
@@ -349,11 +315,6 @@ class HomeworkCreateActivity : AppCompatActivity() {
             toast("حدد آخر موعد في المستقبل")
             return
         }
-        val groups = groupChecks.filter { it.isChecked }.map { it.tag as String }
-        if (groups.isEmpty()) {
-            toast("اختر مجموعة واحدة على الأقل")
-            return
-        }
         if (drafts.isEmpty()) {
             toast("ضيف أسئلة الأول")
             return
@@ -374,10 +335,11 @@ class HomeworkCreateActivity : AppCompatActivity() {
             hashMapOf<String, Any>(
                 "homeworkId" to id,
                 "teacherCode" to (prefs.getString("teacher_code", "") ?: ""),
-                "teacherName" to (prefs.getString("teacher_name", "") ?: ""),
+                "teacherName" to (prefs.getString("platform_display", "")
+                    ?.ifEmpty { prefs.getString("teacher_name", "") ?: "" } ?: ""),
                 "title" to title,
                 "deadline" to deadlineMs,
-                "groups" to groups,
+                "groups" to emptyList<String>(),
                 "questions" to drafts.map {
                     CourseUtil.questionToMap(CourseUtil.Q(it.text, it.options.toList(), it.correct, ""))
                 },
