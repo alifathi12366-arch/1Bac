@@ -157,6 +157,7 @@
         <activity android:name=".GroupStatsActivity" android:exported="false" />
         <activity android:name=".PaymentsActivity" android:exported="false" />
         <activity android:name=".TeacherLibraryActivity" android:exported="false" />
+        <activity android:name=".PlatformsHomeActivity" android:exported="false" />
 
 <provider
     android:name=".LibraryFileProvider"
@@ -166,7 +167,6 @@
     <meta-data
         android:name="android.support.FILE_PROVIDER_PATHS"
         android:resource="@xml/library_paths" />
-    <activity android:name=".PlatformsHomeActivity" android:exported="false" />
 </provider>
     </application>
 
