@@ -25,7 +25,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.TextViewCompat
 import com.google.firebase.firestore.AggregateSource
-import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import java.net.URLEncoder
 import java.util.Locale
@@ -119,33 +118,23 @@ class TeacherDashboardActivity : AppCompatActivity() {
         checkSubscription()
     }
 
-    // ---------- التحقق من الاشتراك بوقت السيرفر ----------
+    // ---------- التحقق من الاشتراك على الكود الأصلي ----------
     private fun checkSubscription() {
         val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
-        val code = prefs.getString("teacher_code", "") ?: ""
+        val code = TeacherPlatforms.rootCode(this)
         val name = prefs.getString("teacher_name", "") ?: ""
         if (code.isEmpty()) return
 
+        // لو انتهى قبل كده يظهر فورًا من الكاش
         if (prefs.getBoolean("teacher_expired", false)) {
             showExpiredDialog(name, code)
         }
 
-        val db = FirebaseFirestore.getInstance()
-        val clockRef = db.collection("serverClock").document("ping_$code")
-
-        clockRef.set(mapOf("ts" to FieldValue.serverTimestamp()))
-            .addOnSuccessListener {
-                clockRef.get().addOnSuccessListener { clockSnap ->
-                    val serverNow = clockSnap.getTimestamp("ts")?.toDate()?.time
-                        ?: System.currentTimeMillis()
-                    verifyCodeExpiry(db, prefs, code, name, serverNow)
-                }.addOnFailureListener {
-                    verifyCodeExpiry(db, prefs, code, name, System.currentTimeMillis())
-                }
-            }
-            .addOnFailureListener {
-                verifyCodeExpiry(db, prefs, code, name, System.currentTimeMillis())
-            }
+        // الإنفاذ الحقيقي في الـ Rules، وده للعرض بس
+        verifyCodeExpiry(
+            FirebaseFirestore.getInstance(), prefs, code, name,
+            System.currentTimeMillis()
+        )
     }
 
     private fun verifyCodeExpiry(
@@ -301,7 +290,10 @@ class TeacherDashboardActivity : AppCompatActivity() {
         val expiringSoon = prefs.getBoolean("teacher_expiring_soon", false)
 
         tvWelcome.text = "مرحباً أستاذ $name 👋"
-        tvSubject.text = if (subject.isNotEmpty()) "مادة: $subject" else "معاً نصنع فرقاً في تعليم أولى ثانوي"
+        val platform = prefs.getString("platform_name", "") ?: ""
+        tvSubject.text = if (platform.isNotEmpty()) "منصة: $platform"
+        else if (subject.isNotEmpty()) "مادة: $subject"
+        else "معاً نصنع فرقاً في تعليم أولى ثانوي"
         tvJoinCode.text = if (join.isNotEmpty()) "🔑 كود طلابك: $join  ✏️"
         else "🔑 لسه محددتش كود لطلابك، اضغط للتحديد"
 
@@ -531,7 +523,6 @@ class TeacherDashboardActivity : AppCompatActivity() {
             titleTv, 11, 15, 1, TypedValue.COMPLEX_UNIT_SP
         )
         col.addView(titleTv, LinearLayout.LayoutParams(-1, -2))
-
         val subTv = TextView(this)
         subTv.text = sub
         subTv.setTextColor(Color.parseColor(if (dark) "#D8CCFF" else "#5E5A7E"))
@@ -604,7 +595,7 @@ class TeacherDashboardActivity : AppCompatActivity() {
 
     // ربط حساب المدرس بالجهاز (للأمان)
     private fun secureTeacher() {
-        val code = getSharedPreferences("bac1_prefs", MODE_PRIVATE).getString("teacher_code", "") ?: ""
+        val code = TeacherPlatforms.rootCode(this)
         if (code.isEmpty()) return
         AuthGate.ensure { ok ->
             if (!ok) {
