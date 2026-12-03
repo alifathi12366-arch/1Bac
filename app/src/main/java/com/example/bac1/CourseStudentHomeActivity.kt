@@ -38,35 +38,33 @@ class CourseStudentHomeActivity : AppCompatActivity() {
         body.addView(LeagueUi.tv(this, "🎬 الكورسات", 24f, LeagueUi.GOLD, true))
     }
 
-    private fun load() {
+        private fun load() {
         header()
         if (teacherCode.isEmpty()) {
             body.addView(LeagueUi.note(this, "تعذّر تحديد المدرس"))
             return
         }
         body.addView(LeagueUi.note(this, "جارٍ التحميل..."))
-        CourseUtil.myGroups(db, teacherCode, studentName) { mine ->
-            db.collection("courses").whereEqualTo("teacherCode", teacherCode).get()
-                .addOnSuccessListener { snap ->
-                    val courses = snap.documents.sortedBy { it.getLong("createdAt") ?: 0L }
-                    db.collection("courseProgress").whereEqualTo("studentId", playerKey).get()
-                        .addOnSuccessListener { pr ->
-                            val passedBy = HashMap<String, Set<String>>()
-                            for (p in pr.documents) {
-                                val cid = p.getString("courseId") ?: continue
-                                passedBy[cid] = (p.get("passed") as? List<*>)
-                                    ?.mapNotNull { it as? String }?.toSet() ?: emptySet()
-                            }
-                            show(courses, passedBy, mine)
+        db.collection("courses").whereEqualTo("teacherCode", teacherCode).get()
+            .addOnSuccessListener { snap ->
+                val courses = snap.documents.sortedBy { it.getLong("createdAt") ?: 0L }
+                db.collection("courseProgress").whereEqualTo("studentId", playerKey).get()
+                    .addOnSuccessListener { pr ->
+                        val passedBy = HashMap<String, Set<String>>()
+                        for (p in pr.documents) {
+                            val cid = p.getString("courseId") ?: continue
+                            passedBy[cid] = (p.get("passed") as? List<*>)
+                                ?.mapNotNull { it as? String }?.toSet() ?: emptySet()
                         }
-                        .addOnFailureListener { show(courses, HashMap(), mine) }
-                }
-                .addOnFailureListener {
-                    header()
-                    body.addView(LeagueUi.note(this, "تعذّر الاتصال، تحقق من الإنترنت وحاول تاني."))
-                }
+                        show(courses, passedBy, emptySet())
+                    }
+                    .addOnFailureListener { show(courses, HashMap(), emptySet()) }
+            }
+            .addOnFailureListener {
+                header()
+                body.addView(LeagueUi.note(this, "تعذّر الاتصال، تحقق من الإنترنت وحاول تاني."))
+            }
         }
-    }
 
     private fun show(courses: List<DocumentSnapshot>, passedBy: Map<String, Set<String>>, mine: Set<String>) {
         header()
