@@ -38,6 +38,9 @@ class StudentQuestionBankActivity : AppCompatActivity() {
     private var studentKey = ""
     private var today = ""
     private var currentSubject: String? = null
+    private var isPrep3 = false
+    private var challengeCollection = "dailyChallenges"
+    private var attemptsCollection = "dailyAttempts"
 
     private lateinit var container: LinearLayout
     private lateinit var progress: ProgressBar
@@ -50,6 +53,10 @@ class StudentQuestionBankActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_student_qbank)
+
+        isPrep3 = Grade.isPrep3(this)
+        challengeCollection = if (isPrep3) "dailyChallenges_prep3" else "dailyChallenges"
+        attemptsCollection = if (isPrep3) "dailyAttempts_prep3" else "dailyAttempts"
 
         container = findViewById(R.id.bankContainer)
         progress = findViewById(R.id.bankProgress)
@@ -100,7 +107,7 @@ class StudentQuestionBankActivity : AppCompatActivity() {
 
     // أسئلة اليوم ما بتظهرش إلا بعد ما الطالب يخلص التحدي
     private fun checkTodayFinished() {
-        db.collection("dailyAttempts").document("${studentKey}_$today").get()
+        db.collection(attemptsCollection).document("${studentKey}_$today").get()
             .addOnSuccessListener { a ->
                 loadAll(a.exists() && a.getBoolean("finished") == true)
             }
@@ -108,7 +115,7 @@ class StudentQuestionBankActivity : AppCompatActivity() {
     }
 
     private fun loadAll(includeToday: Boolean) {
-        db.collection("dailyChallenges").get().addOnSuccessListener { snap ->
+        db.collection(challengeCollection).get().addOnSuccessListener { snap ->
             all.clear()
             for (d in snap.documents) {
                 val date = d.id
