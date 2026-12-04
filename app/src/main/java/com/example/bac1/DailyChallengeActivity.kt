@@ -262,10 +262,15 @@ class DailyChallengeActivity : AppCompatActivity() {
         ))
 
         if (score > 0) {
-            val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
-            val monthPoints = PointsManager.addPoints(prefs, score)
-            LeaderboardManager.submitScore(studentKey, studentName, monthPoints, isPrep3)
+    val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
+    PointsManager.addPoints(prefs, score)
+    val weekKey = LeaderboardManager.getCurrentWeekKey()
+    val weekPrefKey = "week_points_$weekKey"
+    val weekPoints = prefs.getInt(weekPrefKey, 0) + score
+    prefs.edit().putInt(weekPrefKey, weekPoints).apply()
+    LeaderboardManager.submitScore(studentKey, studentName, weekPoints, isPrep3)
         }
+        
 
         val perfect = !forced && total > 0 && score == total
         val title = when {
