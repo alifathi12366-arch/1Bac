@@ -32,7 +32,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var gridContainer: LinearLayout
     private lateinit var tvDailySub: TextView
     private lateinit var tvMyRank: TextView
-        private lateinit var tvJourneySub: TextView
+    private lateinit var tvJourneySub: TextView
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -113,10 +113,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildGrid() {
-           if (!isFirstSec()) {
+        if (!hasFullHome()) {
             buildLiteGrid()
             return
-                }
+        }
+        val prep3 = Grade.isPrep3(this)
+
         // الصف 1
         var row = newRow()
         tvMyRank = addCard(
@@ -132,7 +134,7 @@ class MainActivity : AppCompatActivity() {
         row = newRow()
         tvDailySub = addCard(
             row, "تحدي اليوم", "اختبر نفسك الآن",
-             spr(124, 551, 148, 157), null, "#FFD9EE", "#FDC4E6", "#E5365A"
+            spr(124, 551, 148, 157), null, "#FFD9EE", "#FDC4E6", "#E5365A"
         ) {
             if (challengeDoneToday) open(DailyChallengeActivity::class.java)
             else openWithAd(DailyChallengeActivity::class.java)
@@ -167,11 +169,12 @@ class MainActivity : AppCompatActivity() {
         // الصف 5
         row = newRow()
         addCard(
-            row, "التقييمات الأسبوعية", "",
+            row,
+            if (prep3) "المراجعات" else "التقييمات الأسبوعية",
+            if (prep3) "ملخصات ومراجعات شاملة" else "",
             spr(0, 325, 295, 222), null, "#7A33E0", "#4F1AA0", "#5A2BC8",
             dark = true, size = 64
         ) { open(WeeklyUpdatesActivity::class.java) }
-    
 
         // الصف 6: رحلة التفوق
         row = newRow()
@@ -179,11 +182,9 @@ class MainActivity : AppCompatActivity() {
             row, "رحلة التفوق 🚀", "جاري تحميل لقبك...",
             null, "🏔️", "#7A33E0", "#4F1AA0", "#5A2BC8",
             dark = true
-        ) { open(JourneyActivity::class.java) } 
+        ) { open(JourneyActivity::class.java) }
     }
 
-    // الكارت عمودي: الاستيكر والسهم فوق، والعنوان والوصف تحتهم بعرض الكارت كله،
-    // والكارت بيكبر مع النص، فمفيش كلمة بتتقطع حتى لو حجم الخط في الموبايل كبير
     private fun addCard(
         row: LinearLayout, title: String, sub: String,
         sticker: Bitmap?, emoji: String?,
@@ -267,7 +268,6 @@ class MainActivity : AppCompatActivity() {
 
         card.addView(col, FrameLayout.LayoutParams(-1, -2))
 
-        // شارة "جديد"
         if (badge) {
             val b = TextView(this)
             b.text = "🔥 جديد"
@@ -286,9 +286,14 @@ class MainActivity : AppCompatActivity() {
         row.addView(card)
         return subTv
     }
-        private fun isFirstSec(): Boolean {
+
+    private fun isFirstSec(): Boolean {
         val g = getSharedPreferences("bac1_prefs", MODE_PRIVATE).getString("student_grade", "") ?: ""
         return g.isEmpty() || g == TeacherPlatforms.FIRST
+    }
+
+    private fun hasFullHome(): Boolean {
+        return isFirstSec() || Grade.isPrep3(this)
     }
 
     // بيظهر مرة واحدة لكل طالب (القديم والجديد)
@@ -299,13 +304,13 @@ class MainActivity : AppCompatActivity() {
             .setItems(names) { _, which ->
                 getSharedPreferences("bac1_prefs", MODE_PRIVATE).edit()
                     .putString("student_grade", names[which]).apply()
-                if (names[which] != TeacherPlatforms.FIRST) recreate()
+                recreate()
             }
             .setCancelable(false)
             .show()
     }
 
-    // الشاشة المبسّطة للسنين غير أولى ثانوي: منصات المدرسين بس
+    // الشاشة المبسّطة للسنين غير أولى ثانوي وتالتة إعدادي: منصات المدرسين بس
     private fun buildLiteGrid() {
         var row = newRow()
         addCard(
@@ -351,7 +356,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkDailyLogin() {
-                if (!isFirstSec()) return
+        if (!hasFullHome()) return
         val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
         val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
             .format(java.util.Date())
@@ -370,7 +375,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-        private fun checkForUpdate() {
+    private fun checkForUpdate() {
         val queue = com.android.volley.toolbox.Volley.newRequestQueue(this)
         val url = "https://raw.githubusercontent.com/alifathi12366-arch/1Bac/main/version.json"
 
@@ -407,7 +412,6 @@ class MainActivity : AppCompatActivity() {
                         else builder.setNegativeButton("لاحقًا", null)
                         val dlg = builder.create()
                         dlg.show()
-                        // في الإجباري الدايلوج مبيتقفلش بعد الضغط على تحميل
                         if (force) dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener { open() }
                     }
                 } catch (e: Exception) {
@@ -419,7 +423,7 @@ class MainActivity : AppCompatActivity() {
             }
         )
         queue.add(request)
-        }
+    }
 
     private fun loadAd() {
         val webView = findViewById<WebView>(R.id.adWebView) ?: return
@@ -475,7 +479,7 @@ class MainActivity : AppCompatActivity() {
             }
     }
 
-        override fun onResume() {
+    override fun onResume() {
         super.onResume()
         if (uiReady) {
             AuthGate.ensure { ok ->
@@ -510,7 +514,7 @@ class MainActivity : AppCompatActivity() {
                     t.textSize = 15f
                     t.setTextColor(0xFF4E342E.toInt())
                     t.setBackgroundColor(0xFFFFE082.toInt())
-                    val pad = (14 * resources.displayMetrics.density).toInt()
+     val pad = (14 * resources.displayMetrics.density).toInt()
                     t.setPadding(pad, pad, pad, pad)
                     val lp = ViewGroup.MarginLayoutParams(-1, -2)
                     lp.topMargin = (8 * resources.displayMetrics.density).toInt()
@@ -522,7 +526,8 @@ class MainActivity : AppCompatActivity() {
                 }
         }
     }
-        // تذكيرات المدرس الشخصية (زي واجب لسه ما اتسلّمش)
+
+    // تذكيرات المدرس الشخصية (زي واجب لسه ما اتسلّمش)
     private fun showNotices() {
         val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
         val name = prefs.getString("student_name", "") ?: ""
@@ -564,7 +569,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshHomeCards() {
-                if (!isFirstSec()) return
+        if (!hasFullHome()) return
         val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
         val id = prefs.all["student_id"]?.toString().orEmpty()
         val key = if (id.isNotEmpty()) id
@@ -575,6 +580,7 @@ class MainActivity : AppCompatActivity() {
         val today = fmt.format(java.util.Date())
 
         val db = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+        val dailyCol = Grade.dailyChallengesCollection(this)
         db.collection("dailyAttempts").document("${key}_$today").get()
             .addOnSuccessListener { a ->
                 if (a.exists()) {
@@ -584,7 +590,7 @@ class MainActivity : AppCompatActivity() {
                     tvDailySub.text = "أنهيته ✅ نتيجتك $s من $t"
                 } else {
                     challengeDoneToday = false
-                    db.collection("dailyChallenges").document(today).get()
+                    db.collection(dailyCol).document(today).get()
                         .addOnSuccessListener { c ->
                             val n = (c.get("questions") as? List<*>)?.size ?: 0
                             tvDailySub.text = if (n > 0) "اختبر نفسك الآن ($n أسئلة)"
@@ -592,7 +598,7 @@ class MainActivity : AppCompatActivity() {
                         }
                 }
             }
-                    db.collection("dailyAttempts").whereEqualTo("studentKey", key)
+        db.collection("dailyAttempts").whereEqualTo("studentKey", key)
             .aggregate(com.google.firebase.firestore.AggregateField.sum("score"))
             .get(com.google.firebase.firestore.AggregateSource.SERVER)
             .addOnSuccessListener { snap ->
@@ -601,7 +607,6 @@ class MainActivity : AppCompatActivity() {
                 tvJourneySub.text = Journey.summary(total)
             }
 
-        // النقاط والمركز تحت بعض
         LeaderboardManager.getHomeSummary(key) { _, rank, pts ->
             tvMyRank.text = if (rank > 0) {
                 "🌟 النقاط: $pts\n🏆 المركز: #$rank"
