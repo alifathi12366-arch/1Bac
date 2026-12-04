@@ -58,7 +58,7 @@ class HomeworkManageActivity : AppCompatActivity() {
         Toast.makeText(this, "تعذّر التحميل، تحقق من الإنترنت", Toast.LENGTH_SHORT).show()
     }
 
-    private fun load() {
+        private fun load() {
         db.collection("homeworks").document(hwId).get()
             .addOnSuccessListener { h ->
                 if (!h.exists()) {
@@ -67,29 +67,17 @@ class HomeworkManageActivity : AppCompatActivity() {
                 }
                 title = h.getString("title") ?: ""
                 deadline = h.getLong("deadline") ?: 0L
-                val groups = (h.get("groups") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
                 db.collection("users").whereEqualTo("joined_teacher_code", code).get()
                     .addOnSuccessListener { us ->
                         roster = us.documents.map { Stu(it.getString("name") ?: "", it.getString("parentPhone") ?: "") }
                             .filter { it.name.isNotBlank() }.distinctBy { it.name }
-                        if (groups.isEmpty()) {
-                            audience = roster.map { it.name }.toSet()
-                            loadSubs()
-                        } else {
-                            db.collection("teacherGroups").whereEqualTo("teacherCode", code).get()
-                                .addOnSuccessListener { gs ->
-                                    audience = gs.documents.filter { it.id in groups }.flatMap { g ->
-                                        (g.get("studentNames") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
-                                    }.toSet()
-                                    loadSubs()
-                                }
-                                .addOnFailureListener { fail() }
-                        }
+                        audience = roster.map { it.name }.toSet()
+                        loadSubs()
                     }
                     .addOnFailureListener { fail() }
             }
             .addOnFailureListener { fail() }
-    }
+        }
 
     private fun loadSubs() {
         db.collection("homeworkSubmissions").whereEqualTo("homeworkId", hwId).get()
