@@ -41,16 +41,19 @@ class TeachersListActivity : AppCompatActivity() {
         fetchTeachersFromFirestore()
     }
 
-    private fun fetchTeachersFromFirestore() {
+        private fun fetchTeachersFromFirestore() {
         val db = FirebaseFirestore.getInstance()
+        val mine = (getSharedPreferences("bac1_prefs", MODE_PRIVATE).getString("student_grade", "") ?: "")
+            .ifEmpty { TeacherPlatforms.FIRST }
 
         db.collection("teachers")
             .get()
             .addOnSuccessListener { documents ->
                 teachersList.clear()
                 for (doc in documents) {
-                    val teacher = doc.toObject(TeacherModel::class.java)
-                    teachersList.add(teacher)
+                    val g = (doc.getString("grade") ?: "").ifEmpty { TeacherPlatforms.FIRST }
+                    if (g != mine) continue
+                    teachersList.add(doc.toObject(TeacherModel::class.java))
                 }
                 adapter.notifyDataSetChanged()
             }
