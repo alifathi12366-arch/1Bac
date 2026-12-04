@@ -12,12 +12,19 @@ object LeaderboardManager {
         return "$year-$month"
     }
 
-    fun submitScore(studentId: String, studentName: String, points: Int) {
+    private fun collectionName(isPrep3: Boolean): String =
+        if (isPrep3) "leaderboard_prep3" else "leaderboard"
 
+    fun submitScore(
+        studentId: String,
+        studentName: String,
+        points: Int,
+        isPrep3: Boolean = false
+    ) {
         val db = FirebaseFirestore.getInstance()
         val monthKey = getCurrentMonthKey()
         val docId = "$monthKey-$studentId"
-        val docRef = db.collection("leaderboard").document(docId)
+        val docRef = db.collection(collectionName(isPrep3)).document(docId)
 
         docRef.get().addOnSuccessListener { snapshot ->
             val oldPoints = snapshot.getLong("points")?.toInt() ?: -1
@@ -50,11 +57,14 @@ object LeaderboardManager {
         }
     }
 
-    fun getTopStudents(onResult: (List<Pair<String, Int>>) -> Unit) {
+    fun getTopStudents(
+        isPrep3: Boolean = false,
+        onResult: (List<Pair<String, Int>>) -> Unit
+    ) {
         val db = FirebaseFirestore.getInstance()
         val monthKey = getCurrentMonthKey()
 
-        db.collection("leaderboard")
+        db.collection(collectionName(isPrep3))
             .whereEqualTo("month", monthKey)
             .orderBy("points", com.google.firebase.firestore.Query.Direction.DESCENDING)
             .limit(50)
@@ -81,9 +91,10 @@ object LeaderboardManager {
 
     fun getHomeSummary(
         myKey: String,
+        isPrep3: Boolean = false,
         onResult: (top: List<String>, myRank: Int, myPoints: Int) -> Unit
     ) {
-        FirebaseFirestore.getInstance().collection("leaderboard")
+        FirebaseFirestore.getInstance().collection(collectionName(isPrep3))
             .whereEqualTo("month", getCurrentMonthKey())
             .orderBy("points", com.google.firebase.firestore.Query.Direction.DESCENDING)
             .limit(100)
@@ -99,7 +110,7 @@ object LeaderboardManager {
                     compareByDescending<List<Any>> { it[2] as Int }
                         .thenBy { it[3] as Long }
                 )
-                val top = rows.take(3).map { "${it[0]} #${it[1]} · ${it[2]} نقطة" }
+                val top = rows.take(3).map { "${it[0]} #${it[1]} ·${it[2]} نقطة" }
                 val idx = rows.indexOfFirst { it[1] == myKey }
                 val pts = if (idx >= 0) rows[idx][2] as Int else 0
                 onResult(top, if (idx >= 0) idx + 1 else -1, pts)
