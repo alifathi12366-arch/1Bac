@@ -34,6 +34,10 @@ class DailyChallengeActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var state = State.LOADING
 
+    private var isPrep3 = false
+    private var challengeCollection = "dailyChallenges"
+    private var attemptsCollection = "dailyAttempts"
+
     private var studentKey = ""
     private var studentName = ""
     private var today = ""
@@ -58,6 +62,10 @@ class DailyChallengeActivity : AppCompatActivity() {
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         setContentView(R.layout.activity_daily_challenge)
 
+        isPrep3 = Grade.isPrep3(this)
+        challengeCollection = if (isPrep3) "dailyChallenges_prep3" else "dailyChallenges"
+        attemptsCollection = if (isPrep3) "dailyAttempts_prep3" else "dailyAttempts"
+
         panelInfo = findViewById(R.id.panelInfo)
         panelQuestion = findViewById(R.id.panelQuestion)
         panelResult = findViewById(R.id.panelResult)
@@ -79,7 +87,6 @@ class DailyChallengeActivity : AppCompatActivity() {
         fetchServerDate()
     }
 
-    // ---------- التاريخ من السيرفر ----------
     private fun fetchServerDate() {
         val ref = db.collection("serverClock").document(studentKey)
         ref.set(hashMapOf("t" to FieldValue.serverTimestamp()))
@@ -99,7 +106,7 @@ class DailyChallengeActivity : AppCompatActivity() {
         checkAttempt()
     }
 
-    private fun attemptRef() = db.collection("dailyAttempts").document("${studentKey}_$today")
+    private fun attemptRef() = db.collection(attemptsCollection).document("${studentKey}_$today")
 
     private fun checkAttempt() {
         attemptRef().get().addOnSuccessListener { a ->
@@ -113,7 +120,7 @@ class DailyChallengeActivity : AppCompatActivity() {
     }
 
     private fun loadChallenge() {
-        db.collection("dailyChallenges").document(today).get().addOnSuccessListener { d ->
+        db.collection(challengeCollection).document(today).get().addOnSuccessListener { d ->
             if (!d.exists()) {
                 showInfo("🔥 تحدي اليوم", "لا يوجد تحدٍّ لهذا اليوم بعد.\nعُد لاحقًا.", false)
                 return@addOnSuccessListener
@@ -128,7 +135,6 @@ class DailyChallengeActivity : AppCompatActivity() {
                 val c = (m["correctIndex"] as? Number)?.toInt() ?: return@mapNotNull null
                 if (opts.size < 2 || c !in opts.indices) return@mapNotNull null
                 val exp = (m["explanation"] as? String)?.trim() ?: ""
-                // الأسئلة والاختيارات بنفس ترتيبها الأصلي بدون خلط
                 Q(text, opts, c, exp)
             }
             if (parsed.isEmpty()) {
@@ -136,7 +142,8 @@ class DailyChallengeActivity : AppCompatActivity() {
                 return@addOnSuccessListener
             }
             questions = parsed
-            val rules = "المادة: $subject\n" +
+            val gradeLine = if (isPrep3) "المرحلة: الصف الثالث الإعدادي\n" else ""
+            val rules = "${gradeLine}المادة: $subject\n" +
                 "عدد الأسئلة: ${questions.size}، ولكل سؤال $timerSeconds ثانية.\n" +
                 "لكل إجابة صحيحة نقطة واحدة.\n\n" +
                 "⚠️ تنبيهات مهمة:\n" +
@@ -210,7 +217,6 @@ class DailyChallengeActivity : AppCompatActivity() {
         val isCorrect = chosen == q.correct
         if (isCorrect) score++
 
-        // تسجيل نتيجة السؤال لبنك الأسئلة
         QBankStore.save(this, today, q.text, isCorrect, if (chosen >= 0) q.options[chosen] else "")
 
         optionButtons.forEach { it.isEnabled = false }
@@ -220,7 +226,6 @@ class DailyChallengeActivity : AppCompatActivity() {
         }
 
         if (q.explanation.isNotEmpty()) {
-            // فيه ملاحظة: تظهر مع زرار التالي عشان الطالب يقرأها براحته
             tvExplanation.text = "💡 ${q.explanation}"
             tvExplanation.visibility = View.VISIBLE
             btnNext.text = if (index + 1 >= questions.size) "إنهاء ✔" else "التالي ◀"
@@ -242,7 +247,6 @@ class DailyChallengeActivity : AppCompatActivity() {
         timer?.cancel()
         handler.removeCallbacksAndMessages(null)
 
-        // الأسئلة اللي ما اتحلتش بسبب الخروج من التطبيق تتسجل غلط
         if (forced) {
             val from = if (answered) index + 1 else index
             for (i in from until questions.size) {
@@ -260,7 +264,7 @@ class DailyChallengeActivity : AppCompatActivity() {
         if (score > 0) {
             val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
             val monthPoints = PointsManager.addPoints(prefs, score)
-            LeaderboardManager.submitScore(studentKey, studentName, monthPoints)
+            LeaderboardManager.submitScore(studentKey, studentName, monthPoints, isPrep3)
         }
 
         val perfect = !forced && total > 0 && score == total
