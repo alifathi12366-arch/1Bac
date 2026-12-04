@@ -315,17 +315,42 @@ class ParentReportActivity : AppCompatActivity() {
             .addOnFailureListener { finish() }
     }
 
-    private fun loadGroupBased(s: Student, since: Long, d: Data, finish: () -> Unit) {
-        db.collection("teacherGroups").whereArrayContains("studentNames", s.name).get()
-            .addOnSuccessListener { gs ->
-                val groups = gs.documents.filter { it.getString("teacherCode") == code }
-                d.hasGroups = groups.isNotEmpty()
-                val ids = groups.map { it.id }.toSet()
-                attendanceFor(groups, s.name, since, d) {
-                    coursesFor(s, ids, d) { finish() }
-                }
+        private var platformAtt: List<DocumentSnapshot>? = null
+
+    // حضور المنصة كلها بيتقرا مرة واحدة ويتحسب منه كل طالب
+    private fun ensurePlatformAtt(cb: (List<DocumentSnapshot>) -> Unit) {
+        val c = platformAtt
+        if (c != null) {
+            cb(c)
+            return
+        }
+        db.collection("attendanceSessions").whereEqualTo("teacherCode", code).get()
+            .addOnSuccessListener { r ->
+                platformAtt = r.documents
+                cb(r.documents)
             }
-            .addOnFailureListener { finish() }
+            .addOnFailureListener { cb(emptyList()) }
+    }
+
+    private fun loadGroupBased(s: Student, since: Long, d: Data, finish: () -> Unit) {
+        ensurePlatformAtt { docs ->
+            val sessions = HashMap<String, Long>()
+            val attended = HashSet<String>()
+            for (x in docs) {
+                val key = "${x.getString("date") ?: ""}|${x.getString("slot") ?: ""}"
+                val ts = x.getLong("createdAt") ?: 0L
+                val old = sessions[key]
+                if (old == null || ts < old) sessions[key] = ts
+                if ((x.getString("studentName") ?: "") == s.name) attended.add(key)
+            }
+            for ((key, ts) in sessions) {
+                if (since > 0 && ts < since) continue
+                d.attTotal += 1
+                if (key in attended) d.attPresent += 1
+            }
+            d.hasGroups = d.attTotal > 0
+            coursesFor(s, emptySet(), d) { finish() }
+        }
     }
 
     private fun ensureGroupAtt(gid: String, cb: (List<DocumentSnapshot>) -> Unit) {
