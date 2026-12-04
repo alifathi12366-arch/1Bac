@@ -480,17 +480,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onResume() {
-        super.onResume()
-        if (uiReady) {
-            AuthGate.ensure { ok ->
-                if (ok) {
-                    refreshHomeCards()
-                    showTeacherBanners()
-                    showNotices()
-                }
+    super.onResume()
+    if (uiReady) {
+        AuthGate.ensure { ok ->
+            if (ok) {
+                val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
+                val id = prefs.all["student_id"]?.toString().orEmpty()
+                val key = if (id.isNotEmpty()) id
+                else (prefs.getString("student_phone", "") ?: "").filter { it.isDigit() }
+
+                refreshHomeCards()
+                showTeacherBanners()
+                showNotices()
+
+                WeeklyCertificateHelper.checkAndShowIfEligible(
+                    activity = this,
+                    studentKey = key,
+                    isPrep3 = Grade.isPrep3(this)
+                )
             }
         }
     }
+    }
+    
 
     private fun showTeacherBanners() {
         val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
