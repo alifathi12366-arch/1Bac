@@ -3,12 +3,11 @@ package com.example.bac1
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.view.ViewGroup
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
-import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 
 class AccountActivity : AppCompatActivity() {
@@ -17,6 +16,7 @@ class AccountActivity : AppCompatActivity() {
         setContentView(R.layout.activity_account)
 
         val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
+        val isPrep3 = Grade.isPrep3(this)
 
         val nameInput = findViewById<EditText>(R.id.nameInput)
         val saveNameButton = findViewById<Button>(R.id.saveNameButton)
@@ -69,50 +69,50 @@ class AccountActivity : AppCompatActivity() {
             if (studentId == "1089") {
                 val pinInput = EditText(this)
                 pinInput.inputType = android.text.InputType.TYPE_CLASS_NUMBER or
-                        android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                    android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
                 android.app.AlertDialog.Builder(this)
                     .setTitle("الرقم السري")
                     .setView(pinInput)
                     .setPositiveButton("دخول") { _, _ ->
                         if (pinInput.text.toString() == "7391") {
-                          val items = arrayOf(
-    "➕ أسئلة اليوم",
-    "⚔️ أسئلة تحدي الأصحاب",
-    "📢 التقييمات الأسبوعية",
-    "💡 الاقتراحات",
-    "🆔 معرّف حسابي (للقواعد)",
-    "🧹 تنضيف أرقام الطلاب القديمة",
-    "📚 إدارة قاموس 1Bac"
-)
+                            val items = arrayOf(
+                                "➕ أسئلة اليوم",
+                                "⚔️ أسئلة تحدي الأصحاب",
+                                "📢 التقييمات الأسبوعية",
+                                "💡 الاقتراحات",
+                                "🆔 معرّف حسابي (للقواعد)",
+                                "🧹 تنضيف أرقام الطلاب القديمة",
+                                "📚 إدارة قاموس 1Bac"
+                            )
                             android.app.AlertDialog.Builder(this)
                                 .setTitle("لوحة الأدمن")
                                 .setItems(items) { _, which ->
                                     when (which) {
-    0 -> startActivity(
-        Intent(this, AdminQuestionsActivity::class.java)
-    )
+                                        0 -> startActivity(
+                                            Intent(this, AdminQuestionsActivity::class.java)
+                                        )
 
-    1 -> startActivity(
-        Intent(this, AdminQuestionsActivity::class.java)
-            .putExtra("collection", "friendChallenges")
-    )
+                                        1 -> startActivity(
+                                            Intent(this, AdminQuestionsActivity::class.java)
+                                                .putExtra("collection", "friendChallenges")
+                                        )
 
-    2 -> startActivity(
-        Intent(this, AdminWeeklyActivity::class.java)
-    )
+                                        2 -> startActivity(
+                                            Intent(this, AdminWeeklyActivity::class.java)
+                                        )
 
-    3 -> startActivity(
-        Intent(this, AdminSuggestionsActivity::class.java)
-    )
+                                        3 -> startActivity(
+                                            Intent(this, AdminSuggestionsActivity::class.java)
+                                        )
 
-    4 -> showMyUid()
+                                        4 -> showMyUid()
 
-    5 -> cleanOldPhones()
+                                        5 -> cleanOldPhones()
 
-    6 -> startActivity(
-        Intent(this, DictionaryAdminActivity::class.java)
-    )
-}
+                                        6 -> startActivity(
+                                            Intent(this, DictionaryAdminActivity::class.java)
+                                        )
+                                    }
                                 }
                                 .show()
                         }
@@ -128,35 +128,36 @@ class AccountActivity : AppCompatActivity() {
             startActivity(intent)
         }
 
-        // تم حذف أزرار (هل أنت مدرس؟) و (كود التفعيل) من هنا تماماً بناءً على طلبك
-
-        // 🎁 زرار دعوة الأصدقاء
+        // 🎁 زرار دعوة الأصدقاء (يُخفى لطلاب الصف الثالث الإعدادي)
         val inviteBtn = findViewById<Button>(R.id.leaderboardButton)
-        inviteBtn.text = "🎁 دعوة الأصدقاء (اكسب نقاط)"
-        inviteBtn.visibility = View.VISIBLE
-        inviteBtn.setOnClickListener {
-            val invitedCount = prefs.getInt("invited_friends_count", 0)
-            val message = "ادع أصدقاءك لتحميل تطبيق 1Bac واكسب نقطة في المسابقة الشهرية لكل صديق!\n\n" +
+        if (isPrep3) {
+            inviteBtn.visibility = View.GONE
+        } else {
+            inviteBtn.text = "🎁 دعوة الأصدقاء (اكسب نقاط)"
+            inviteBtn.visibility = View.VISIBLE
+            inviteBtn.setOnClickListener {
+                val invitedCount = prefs.getInt("invited_friends_count", 0)
+                val message = "ادع أصدقاءك لتحميل تطبيق 1Bac واكسب نقطة في المسابقة الشهرية لكل صديق!\n\n" +
                     "كود الدعوة الخاص بك: $studentId\n" +
                     "أصدقاؤك الذين انضموا: $invitedCount من 5\n\n" +
                     "اطلب من صديقك إدخال هذا الكود عند تسجيله لأول مرة في التطبيق."
 
-            android.app.AlertDialog.Builder(this)
-                .setTitle("دعوة الأصدقاء 🤝")
-                .setMessage(message)
-                .setPositiveButton("نسخ الكود") { _, _ ->
-                    val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    val clip = android.content.ClipData.newPlainText("Student Code", studentId)
-                    clipboard.setPrimaryClip(clip)
-                    Toast.makeText(this, "تم نسخ الكود بنجاح! ابعته لأصحابك 🚀", Toast.LENGTH_SHORT).show()
-                }
-                .setNegativeButton("إغلاق", null)
-                .show()
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("دعوة الأصدقاء 🤝")
+                    .setMessage(message)
+                    .setPositiveButton("نسخ الكود") { _, _ ->
+                        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        val clip = android.content.ClipData.newPlainText("Student Code", studentId)
+                        clipboard.setPrimaryClip(clip)
+                        Toast.makeText(this, "تم نسخ الكود بنجاح! ابعته لأصحابك 🚀", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("إغلاق", null)
+                    .show()
+            }
         }
-
-        // تم حذف زر الاقتراحات أو الشكوى البرمجي من هنا أيضاً
     }
-        private fun showMyUid() {
+
+    private fun showMyUid() {
         AuthGate.ensure { ok ->
             val uid = AuthGate.uid()
             if (!ok || uid.isEmpty()) {
