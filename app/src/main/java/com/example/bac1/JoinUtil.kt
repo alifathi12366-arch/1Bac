@@ -124,14 +124,6 @@ object JoinUtil {
         batch.commit()
             .addOnSuccessListener {
                 db.collection("teachers").document(code).update("studentsCount", FieldValue.increment(-1))
-                if (name.isNotEmpty()) {
-                    db.collection("teacherGroups").whereArrayContains("studentNames", name).get()
-                        .addOnSuccessListener { gs ->
-                            gs.documents.filter { it.getString("teacherCode") == code }.forEach {
-                                it.reference.update("studentNames", FieldValue.arrayRemove(name))
-                            }
-                        }
-                }
                 done(true)
             }
             .addOnFailureListener { done(false) }
