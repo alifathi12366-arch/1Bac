@@ -90,6 +90,7 @@ class MainActivity : AppCompatActivity() {
         gridContainer = findViewById(R.id.gridContainer)
         buildGrid()
         setupNav()
+        if ((prefs.getString("student_grade", "") ?: "").isEmpty()) askGrade()
     }
 
     // ---------- الهيدر ----------
@@ -112,6 +113,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildGrid() {
+           if (!isFirstSec()) {
+            buildLiteGrid()
+            return
+                }
         // الصف 1
         var row = newRow()
         tvMyRank = addCard(
@@ -281,6 +286,43 @@ class MainActivity : AppCompatActivity() {
         row.addView(card)
         return subTv
     }
+        private fun isFirstSec(): Boolean {
+        val g = getSharedPreferences("bac1_prefs", MODE_PRIVATE).getString("student_grade", "") ?: ""
+        return g.isEmpty() || g == TeacherPlatforms.FIRST
+    }
+
+    // بيظهر مرة واحدة لكل طالب (القديم والجديد)
+    private fun askGrade() {
+        val names = TeacherPlatforms.grades.toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("إنت في أنهي سنة دراسية؟")
+            .setItems(names) { _, which ->
+                getSharedPreferences("bac1_prefs", MODE_PRIVATE).edit()
+                    .putString("student_grade", names[which]).apply()
+                if (names[which] != TeacherPlatforms.FIRST) recreate()
+            }
+            .setCancelable(false)
+            .show()
+    }
+
+    // الشاشة المبسّطة للسنين غير أولى ثانوي: منصات المدرسين بس
+    private fun buildLiteGrid() {
+        var row = newRow()
+        addCard(
+            row, "مدرسيني", "منصات مدرسيك وكل حاجة ليهم",
+            spr(276, 551, 147, 145), null, "#E7E2FE", "#D6CEFB", "#4B3FD1"
+        ) { open(MyTeachersActivity::class.java) }
+        addCard(
+            row, "الانضمام لمدرس", "اكتب كود المدرس أو المنصة",
+            null, "🔑", "#CDF2E5", "#BDEBE3", "#1FAE7C"
+        ) { open(JoinTeacherActivity::class.java) }
+
+        row = newRow()
+        addCard(
+            row, "اقتراح او شكوي", "رأيك يهمنا",
+            spr(140, 715, 164, 128), null, "#FDE8DC", "#FDD5BD", "#E5413A"
+        ) { open(SuggestionActivity::class.java) }
+    }
 
     // ---------- الشريط السفلي ----------
     private fun setupNav() {
@@ -309,6 +351,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkDailyLogin() {
+                if (!isFirstSec()) return
         val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
         val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
             .format(java.util.Date())
@@ -327,7 +370,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun checkForUpdate() {
+        private fun checkForUpdate() {
         val queue = com.android.volley.toolbox.Volley.newRequestQueue(this)
         val url = "https://raw.githubusercontent.com/alifathi12366-arch/1Bac/main/version.json"
 
@@ -337,6 +380,7 @@ class MainActivity : AppCompatActivity() {
                 try {
                     val json = org.json.JSONObject(response)
                     val latestVersion = json.getInt("latestVersion")
+                    val minVersion = json.optInt("minVersion", 0)
                     val downloadUrl = json.getString("downloadUrl")
                     val currentVersion = packageManager.getPackageInfo(packageName, 0).let {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -347,16 +391,24 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
-                    if (latestVersion > currentVersion) {
-                        val builder = android.app.AlertDialog.Builder(this)
-                        builder.setTitle("تحديث جديد متاح")
-                        builder.setMessage("فيه نسخة جديدة من التطبيق، حمّلها دلوقتي")
-                        builder.setPositiveButton("تحميل") { _, _ ->
-                            val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(downloadUrl))
-                            startActivity(intent)
+                    if (!isFinishing && !isDestroyed && latestVersion > currentVersion && downloadUrl.startsWith("http")) {
+                        val force = currentVersion < minVersion
+                        val open = {
+                            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(downloadUrl)))
                         }
-                        builder.setNegativeButton("لاحقًا", null)
-                        builder.show()
+                        val builder = android.app.AlertDialog.Builder(this)
+                        builder.setTitle(if (force) "تحديث إجباري" else "تحديث جديد متاح")
+                        builder.setMessage(
+                            if (force) "لازم تحدّث التطبيق عشان تكمل استخدامه، حمّل النسخة الجديدة"
+                            else "فيه نسخة جديدة من التطبيق، حمّلها دلوقتي"
+                        )
+                        builder.setPositiveButton("تحميل") { _, _ -> open() }
+                        if (force) builder.setCancelable(false)
+                        else builder.setNegativeButton("لاحقًا", null)
+                        val dlg = builder.create()
+                        dlg.show()
+                        // في الإجباري الدايلوج مبيتقفلش بعد الضغط على تحميل
+                        if (force) dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener { open() }
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
@@ -367,7 +419,7 @@ class MainActivity : AppCompatActivity() {
             }
         )
         queue.add(request)
-    }
+        }
 
     private fun loadAd() {
         val webView = findViewById<WebView>(R.id.adWebView) ?: return
@@ -512,6 +564,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshHomeCards() {
+                if (!isFirstSec()) return
         val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
         val id = prefs.all["student_id"]?.toString().orEmpty()
         val key = if (id.isNotEmpty()) id
