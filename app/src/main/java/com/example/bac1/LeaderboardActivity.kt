@@ -12,6 +12,8 @@ class LeaderboardActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_leaderboard)
 
+        val isPrep3 = Grade.isPrep3(this)
+
         val months = listOf(
             "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
             "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
@@ -23,13 +25,14 @@ class LeaderboardActivity : AppCompatActivity() {
         val daysLeft = lastDay - cal.get(Calendar.DAY_OF_MONTH)
         val leftText = if (daysLeft == 0) "ينتهي اليوم" else "باقي $daysLeft يوم"
 
+        val prizeNote = if (isPrep3) " · تنافس شهري (بدون جائزة)" else ""
         findViewById<TextView>(R.id.deadlineText).text =
-            "مسابقة $monthName $year · الإعلان عن البطل يوم $lastDay $monthName · $leftText"
+            "مسابقة $monthName$year · الإعلان عن البطل يوم $lastDay$monthName · $leftText$prizeNote"
 
         val recyclerView = findViewById<RecyclerView>(R.id.leaderboardRecyclerView)
         recyclerView.layoutManager = LinearLayoutManager(this)
 
-        LeaderboardManager.getTopStudents { students ->
+        LeaderboardManager.getTopStudents(isPrep3) { students ->
             recyclerView.adapter = LeaderboardAdapter(students)
         }
     }
