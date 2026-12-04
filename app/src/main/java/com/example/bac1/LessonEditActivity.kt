@@ -4,7 +4,6 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.View
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -21,17 +20,13 @@ class LessonEditActivity : AppCompatActivity() {
     private var lessonId: String? = null
     private var lessons: List<CourseUtil.Lesson> = emptyList()
     private var loaded = false
-    private var groupDocs: List<Pair<String, String>> = emptyList()
 
     private val qText = mutableListOf<EditText>()
     private val qOpts = mutableListOf<List<EditText>>()
     private val qRg = mutableListOf<RadioGroup>()
     private val qNote = mutableListOf<EditText>()
-    private val groupChecks = mutableListOf<CheckBox>()
 
     private lateinit var questionsBox: LinearLayout
-    private lateinit var groupsBox: LinearLayout
-    private lateinit var allCb: CheckBox
     private lateinit var etTitle: EditText
     private lateinit var etLink: EditText
     private lateinit var etDesc: EditText
@@ -116,8 +111,11 @@ class LessonEditActivity : AppCompatActivity() {
         val container = findViewById<LinearLayout>(R.id.adminContainer)
         courseId = intent.getStringExtra("courseId") ?: ""
         lessonId = intent.getStringExtra("lessonId")
+        val platform = (getSharedPreferences("bac1_prefs", MODE_PRIVATE)
+            .getString("platform_name", "") ?: "").ifEmpty { "المنصة الرئيسية" }
 
         container.addView(label(if (lessonId == null) "➕ درس جديد" else "✏️ تعديل الدرس", 22f))
+        container.addView(label("👥 الدرس هيظهر لكل طلاب: $platform", 13f))
 
         container.addView(label("عنوان الدرس"))
         etTitle = edit("مثال: الدرس الأول - المقدمة")
@@ -132,22 +130,6 @@ class LessonEditActivity : AppCompatActivity() {
         container.addView(label("وصف قصير للدرس (اختياري)"))
         etDesc = edit("ملخص أو ملاحظات للطالب", true)
         container.addView(etDesc)
-
-        container.addView(label("👥 مين يشوف الدرس ده؟"))
-        allCb = CheckBox(this)
-        allCb.text = "كل المجموعات"
-        allCb.setTextColor(0xFF000000.toInt())
-        allCb.isChecked = true
-        allCb.setOnCheckedChangeListener { _, on ->
-            groupChecks.forEach {
-                it.isEnabled = !on
-                if (on) it.isChecked = false
-            }
-        }
-        container.addView(allCb)
-        groupsBox = LinearLayout(this)
-        groupsBox.orientation = LinearLayout.VERTICAL
-        container.addView(groupsBox)
 
         container.addView(label("🧪 امتحان الدرس", 20f))
         container.addView(label("عدد الأسئلة (من 0 إلى 50، صفر = من غير امتحان وكل الطلاب يعدّوا)"))
@@ -190,21 +172,7 @@ class LessonEditActivity : AppCompatActivity() {
         saveBtn.setOnClickListener { save() }
         container.addView(saveBtn)
 
-        loadGroups()
-    }
-
-    private fun loadGroups() {
-        val code = getSharedPreferences("bac1_prefs", MODE_PRIVATE).getString("teacher_code", "") ?: ""
-        db.collection("teacherGroups").whereEqualTo("teacherCode", code).get()
-            .addOnSuccessListener { gs ->
-                groupDocs = gs.documents.map { Pair(it.id, it.getString("name") ?: "مجموعة") }
-                    .sortedBy { it.second }
-                loadCourse()
-            }
-            .addOnFailureListener {
-                groupDocs = emptyList()
-                loadCourse()
-            }
+        loadCourse()
     }
 
     private fun loadCourse() {
@@ -212,24 +180,6 @@ class LessonEditActivity : AppCompatActivity() {
             .addOnSuccessListener { d ->
                 lessons = CourseUtil.parseLessons(d.get("lessons"))
                 val existing = lessons.firstOrNull { it.id == lessonId }
-                val sel = existing?.groups ?: emptyList()
-
-                groupsBox.removeAllViews()
-                groupChecks.clear()
-                groupDocs.forEach { (gid, gname) ->
-                    val cb = CheckBox(this)
-                    cb.text = gname
-                    cb.tag = gid
-                    cb.setTextColor(0xFF000000.toInt())
-                    cb.isChecked = gid in sel
-                    groupsBox.addView(cb)
-                    groupChecks.add(cb)
-                }
-                if (groupDocs.isEmpty()) {
-                    groupsBox.addView(label("لسه ما عملتش مجموعات، الدرس هيظهر للكل.", 12f))
-                }
-                allCb.isChecked = sel.isEmpty()
-                groupChecks.forEach { it.isEnabled = !allCb.isChecked }
 
                 if (existing != null) {
                     etTitle.setText(existing.title)
@@ -267,12 +217,6 @@ class LessonEditActivity : AppCompatActivity() {
             Toast.makeText(this, "وقت الامتحان من 0 إلى 180 دقيقة", Toast.LENGTH_SHORT).show()
             return
         }
-        val groups = if (allCb.isChecked) emptyList()
-        else groupChecks.filter { it.isChecked }.map { it.tag as String }
-        if (!allCb.isChecked && groups.isEmpty()) {
-            Toast.makeText(this, "اختر مجموعة على الأقل أو كل المجموعات", Toast.LENGTH_SHORT).show()
-            return
-        }
 
         val qs = mutableListOf<CourseUtil.Q>()
         for (i in qText.indices) {
@@ -289,7 +233,7 @@ class LessonEditActivity : AppCompatActivity() {
 
         val isNew = lessonId == null
         val lesson = CourseUtil.Lesson(
-            lessonId ?: CourseUtil.newId(), title, vid, etDesc.text.toString().trim(), qs, minutes, groups
+            lessonId ?: CourseUtil.newId(), title, vid, etDesc.text.toString().trim(), qs, minutes, emptyList()
         )
         val newList = if (isNew) lessons + lesson
         else lessons.map { if (it.id == lesson.id) lesson else it }
