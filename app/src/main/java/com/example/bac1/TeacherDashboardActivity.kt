@@ -481,6 +481,11 @@ class TeacherDashboardActivity : AppCompatActivity() {
             row, "متابعة الطلاب", "حضور ودرجات كل طالب وترتيب المنصة",
             null, "📊", "#D3E8FF", "#BEDDFD", "#2F6BEA"
         ) { open(GroupStatsActivity::class.java) }
+                row = newRow()
+        addCard(
+            row, "حصة أونلاين", "زووم أو جوجل ميت لطلاب المنصة",
+            null, "🎥", "#FDE2E4", "#FBC4CB", "#E5365A"
+        ) { open(TeacherLiveActivity::class.java) }
     }
 
     private fun addCard(
