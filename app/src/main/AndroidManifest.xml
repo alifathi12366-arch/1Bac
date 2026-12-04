@@ -160,6 +160,13 @@
         <activity android:name=".PlatformsHomeActivity" android:exported="false" />
         <activity android:name=".TeacherLiveActivity" android:exported="false" />
 <activity android:name=".StudentLiveActivity" android:exported="false" />
+        <activity
+    android:name=".FlashcardTeacherHomeActivity"
+    android:exported="false" />
+<activity
+    android:name=".FlashcardStudentActivity"
+    android:exported="false" />
+        
 
 <provider
     android:name=".LibraryFileProvider"
