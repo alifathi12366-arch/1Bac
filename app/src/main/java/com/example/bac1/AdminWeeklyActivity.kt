@@ -27,6 +27,12 @@ class AdminWeeklyActivity : AppCompatActivity() {
     private lateinit var btnSave: Button
     private var editingId: String? = null
 
+    private val isReviews by lazy { intent.getBooleanExtra("isReviews", false) }
+    private val targetCollection by lazy {
+        intent.getStringExtra("collection")
+            ?: if (isReviews) "weeklyUpdates_prep3" else "weeklyUpdates"
+    }
+
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private fun label(text: String, size: Float = 16f, bold: Boolean = false): TextView {
@@ -51,25 +57,31 @@ class AdminWeeklyActivity : AppCompatActivity() {
         setContentView(R.layout.activity_admin_questions)
         container = findViewById(R.id.adminContainer)
 
-        container.addView(label("📢 إضافة / تعديل التقييمات الأسبوعية", 20f, true))
-        tvMode = label("وضع: إضافة تقييم جديد", 14f)
+        val itemLabel = if (isReviews) "مراجعة" else "تقييم"
+        val headerTitle = if (isReviews)
+            "📝 إضافة / تعديل المراجعات (تالتة إعدادي)"
+        else
+            "📢 إضافة / تعديل التقييمات الأسبوعية"
+
+        container.addView(label(headerTitle, 20f, true))
+        tvMode = label("وضع: إضافة $itemLabel جديد", 14f)
         container.addView(tvMode)
 
         container.addView(label("المادة (مثال: اللغة العربية)"))
         etSubject = edit("اسم المادة")
         container.addView(etSubject)
 
-        container.addView(label("رقم الأسبوع"))
+        container.addView(label("رقم الأسبوع / المراجعة"))
         etWeek = edit("1")
         etWeek.inputType = InputType.TYPE_CLASS_NUMBER
         container.addView(etWeek)
 
         container.addView(label("العنوان"))
-        etTitle = edit("عنوان التقييم")
+        etTitle = edit("عنوان الـ$itemLabel")
         container.addView(etTitle)
 
         container.addView(label("رابط الصورة (Direct link من imgBB)"))
-        etImage = edit("https://i.ibb.co/...")
+        etImage = edit("[https://i.ibb.co/](https://i.ibb.co/)...")
         etImage.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         container.addView(etImage)
 
@@ -86,11 +98,11 @@ class AdminWeeklyActivity : AppCompatActivity() {
         container.addView(btnSave)
 
         val clear = Button(this)
-        clear.text = "➕ تقييم جديد (مسح الخانات)"
+        clear.text = "➕ $itemLabel جديد (مسح الخانات)"
         clear.setOnClickListener { resetForm() }
         container.addView(clear)
 
-        container.addView(label("التقييمات الموجودة", 18f, true))
+        container.addView(label(if (isReviews) "المراجعات الموجودة" else "التقييمات الموجودة", 18f, true))
         listBox = LinearLayout(this)
         listBox.orientation = LinearLayout.VERTICAL
         container.addView(listBox)
@@ -99,13 +111,14 @@ class AdminWeeklyActivity : AppCompatActivity() {
     }
 
     private fun resetForm() {
+        val itemLabel = if (isReviews) "مراجعة" else "تقييم"
         editingId = null
         etSubject.setText("")
         etWeek.setText("")
         etTitle.setText("")
         etImage.setText("")
         etPdf.setText("")
-        tvMode.text = "وضع: إضافة تقييم جديد"
+        tvMode.text = "وضع: إضافة $itemLabel جديد"
         btnSave.text = "💾 حفظ"
     }
 
@@ -143,7 +156,7 @@ class AdminWeeklyActivity : AppCompatActivity() {
             "pdfUrl" to pdf
         )
         btnSave.isEnabled = false
-        val col = db.collection("weeklyUpdates")
+        val col = db.collection(targetCollection)
         val task = editingId?.let { col.document(it).set(data) } ?: col.add(data)
         task.addOnSuccessListener {
             btnSave.isEnabled = true
@@ -162,11 +175,11 @@ class AdminWeeklyActivity : AppCompatActivity() {
     private fun loadList() {
         listBox.removeAllViews()
         listBox.addView(label("جارٍ التحميل...", 13f))
-        db.collection("weeklyUpdates").get()
+        db.collection(targetCollection).get()
             .addOnSuccessListener { res ->
                 listBox.removeAllViews()
                 if (res.isEmpty) {
-                    listBox.addView(label("لا توجد تقييمات بعد.", 13f))
+                    listBox.addView(label("لا توجد عناصر بعد.", 13f))
                     return@addOnSuccessListener
                 }
                 val docs = res.documents.sortedWith(
@@ -211,10 +224,10 @@ class AdminWeeklyActivity : AppCompatActivity() {
         del.layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         del.setOnClickListener {
             AlertDialog.Builder(this)
-                .setTitle("مسح التقييم؟")
+                .setTitle("مسح العنصر؟")
                 .setMessage("$subject · أسبوع ${weekOf(d)}\n$title")
                 .setPositiveButton("مسح") { _, _ ->
-                    db.collection("weeklyUpdates").document(d.id).delete()
+                    db.collection(targetCollection).document(d.id).delete()
                         .addOnSuccessListener {
                             if (editingId == d.id) resetForm()
                             loadList()
