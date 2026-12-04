@@ -171,13 +171,18 @@ class PlatformsHomeActivity : AppCompatActivity() {
                 13f, false, 0xFF5E5A7E.toInt()
             )
         )
-        if (!p.isRoot) box.addView(tv("اضغط مطولاً لتعديل الاسم والسنة", 11f, false, 0xFF7A7699.toInt()))
+                box.addView(
+            tv(
+                if (p.isRoot) "اضغط مطولاً لتغيير السنة الدراسية" else "اضغط مطولاً لتعديل الاسم والسنة",
+                11f, false, 0xFF7A7699.toInt()
+            )
+        )
 
         box.setOnClickListener { open(p) }
-        box.setOnLongClickListener {
-            if (!p.isRoot) platformDialog(p)
+                box.setOnLongClickListener {
+            if (p.isRoot) rootGradeDialog(p) else platformDialog(p)
             true
-        }
+                }
         return box
     }
 
@@ -185,6 +190,19 @@ class PlatformsHomeActivity : AppCompatActivity() {
         TeacherPlatforms.activate(this, p)
         startActivity(Intent(this, TeacherDashboardActivity::class.java))
     }
+        private fun rootGradeDialog(p: TeacherPlatforms.Platform) {
+        val names = TeacherPlatforms.grades.toTypedArray()
+        val cur = names.indexOf(p.grade.ifEmpty { TeacherPlatforms.FIRST })
+        AlertDialog.Builder(this)
+            .setTitle("🎓 السنة الدراسية للمنصة الرئيسية")
+            .setSingleChoiceItems(names, cur) { d, which ->
+                d.dismiss()
+                TeacherPlatforms.setGrade(db, p.code, names[which]) { ok ->
+                    if (ok) load() else toast("فشل الحفظ")
+                }
+            }
+            .show()
+        }
 
     // ---------- إنشاء وتعديل منصة ----------
     private fun platformDialog(existing: TeacherPlatforms.Platform?) {
