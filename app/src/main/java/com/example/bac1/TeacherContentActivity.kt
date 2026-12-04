@@ -160,6 +160,15 @@ class TeacherContentActivity : AppCompatActivity() {
             this, row, "قيّم أستاذك", "رأيك يفرق", "⭐",
             "#FCE9C8", "#FDDA96", "#F08A24"
         ) { showRatingDialog() }
+                CardKit.addCard(
+            this, row, "حصص أونلاين", "زووم أو جوجل ميت", "🎥",
+            "#FDE2E4", "#FBC4CB", "#E5365A"
+        ) {
+            startActivity(
+                Intent(this, StudentLiveActivity::class.java)
+                    .putExtra("teacherCode", teacherCode)
+            )
+        }
     }
         
 
