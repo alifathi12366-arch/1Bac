@@ -12,12 +12,24 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.google.firebase.firestore.FirebaseFirestore
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 
 class AdminQuestionsActivity : AppCompatActivity() {
+
+    private data class DraftQuestion(
+        val text: String,
+        val options: List<String>,
+        val correctIndex: Int,
+        val explanation: String
+    )
 
     private val fields = mutableListOf<List<EditText>>()
     private val notes = mutableListOf<EditText>()
@@ -57,7 +69,6 @@ class AdminQuestionsActivity : AppCompatActivity() {
         return fmt.format(cal.time)
     }
 
-    // يبني خانات الأسئلة بالعدد المطلوب (1 إلى 20)
     private fun buildQuestions(count: Int) {
         questionsBox.removeAllViews()
         fields.clear()
@@ -93,8 +104,11 @@ class AdminQuestionsActivity : AppCompatActivity() {
         setContentView(R.layout.activity_admin_questions)
         val container = findViewById<LinearLayout>(R.id.adminContainer)
 
-        val title = if (col == "dailyChallenges") "➕ إضافة / تعديل أسئلة تحدي اليوم"
-        else "➕ إضافة / تعديل أسئلة ($col)"
+        val title = when (col) {
+            "dailyChallenges" -> "➕ إضافة / تعديل أسئلة تحدي اليوم"
+            "dailyChallenges_prep3" -> "➕ تحدي اليوم (تالتة إعدادي)"
+            else -> "➕ إضافة / تعديل أسئلة ($col)"
+        }
         container.addView(label(title, 20f))
         container.addView(label("التاريخ (yyyy-MM-dd)"))
         etDate = edit("2026-10-17")
@@ -117,9 +131,40 @@ class AdminQuestionsActivity : AppCompatActivity() {
         row.addView(smallBtn("📥 تحميل الأسئلة") { loadExisting() })
         container.addView(row)
 
-        container.addView(label("المادة"))
-        etSubject = edit("الرياضيات")
+        container.addView(label("المادة / الدرس"))
+        etSubject = edit("الرياضيات - جبر")
         container.addView(etSubject)
+
+        val aiBtn = Button(this)
+        aiBtn.text = "✨ توليد 5 أسئلة بالذكاء الاصطناعي (للمراجعة والتعديل)"
+        aiBtn.setTextColor(0xFFFFFFFF.toInt())
+        aiBtn.backgroundTintList = android.content.res.ColorStateList.valueOf(0xFF5B2BC9.toInt())
+        val aiLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        aiLp.topMargin = dp(8)
+        aiBtn.layoutParams = aiLp
+        container.addView(aiBtn)
+
+        aiBtn.setOnClickListener {
+            val subj = etSubject.text.toString().trim()
+            if (subj.isEmpty()) {
+                Toast.makeText(this, "اكتب اسم المادة أو الدرس الأول", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            aiBtn.isEnabled = false
+            aiBtn.text = "⏳ جاري توليد 5 أسئلة..."
+            generateFiveQuestionsWithAi(subj) { drafts, err ->
+                runOnUiThread {
+                    aiBtn.isEnabled = true
+                    aiBtn.text = "✨ توليد 5 أسئلة بالذكاء الاصطناعي (للمراجعة والتعديل)"
+                    if (drafts == null || drafts.isEmpty()) {
+                        Toast.makeText(this, err ?: "تعذّر التوليد، راجع إعدادات الذكاء الاصطناعي", Toast.LENGTH_LONG).show()
+                    } else {
+                        applyDraftsToForm(drafts)
+                        Toast.makeText(this, "تم توليد ${drafts.size} أسئلة — راجعها وعدّلها ثم اضغط حفظ", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
 
         container.addView(label("وقت كل سؤال بالثواني"))
         etTimer = edit("25")
@@ -184,7 +229,6 @@ class AdminQuestionsActivity : AppCompatActivity() {
                 }
                 val correct = g.indexOfChild(g.findViewById(g.checkedRadioButtonId))
                 val q = hashMapOf<String, Any>("text" to text, "options" to opts, "correctIndex" to correct)
-                // الملاحظة تتحفظ بس لو اتكتبت
                 val note = notes[i].text.toString().trim()
                 if (note.isNotEmpty()) q["explanation"] = note
                 questions.add(q)
@@ -202,6 +246,104 @@ class AdminQuestionsActivity : AppCompatActivity() {
                     Toast.makeText(this, "فشل الحفظ: ${it.message}", Toast.LENGTH_LONG).show()
                 }
         }
+    }
+
+    private fun applyDraftsToForm(drafts: List<DraftQuestion>) {
+        val count = drafts.size.coerceIn(1, 20)
+        etCount.setText(count.toString())
+        buildQuestions(count)
+        drafts.forEachIndexed { i, d ->
+            if (i >= fields.size) return@forEachIndexed
+            fields[i][0].setText(d.text)
+            for (k in 0 until 4) {
+                fields[i][k + 1].setText(d.options.getOrElse(k) { "" })
+            }
+            groups[i].clearCheck()
+            val idx = d.correctIndex.coerceIn(0, 3)
+            if (idx < groups[i].childCount) {
+                (groups[i].getChildAt(idx) as RadioButton).isChecked = true
+            }
+            notes[i].setText(d.explanation)
+        }
+    }
+
+    private fun generateFiveQuestionsWithAi(
+        subject: String,
+        onDone: (List<DraftQuestion>?, String?) -> Unit
+    ) {
+        val apiKey = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
+            .getString("gemini_api_key", "")?.trim().orEmpty()
+        if (apiKey.isEmpty()) {
+            onDone(null, "أضف مفتاح gemini_api_key في إعدادات التطبيق أولاً")
+            return
+        }
+
+        val stageText = if (col == "dailyChallenges_prep3") "الصف الثالث الإعدادي (منهج مصر)" else "الصف الأول الثانوي"
+        val prompt = """
+            أنشئ 5 أسئلة اختيار من متعدد دقيقة لمادة "$subject" لطلاب $stageText.
+            أعد النتيجة بصيغة JSON فقط بدون أي نص إضافي أو علامات ``` بالشكل التالي:
+            [
+              {
+                "text": "نص السؤال",
+                "options": ["اختيار 1", "اختيار 2", "اختيار 3", "اختيار 4"],
+                "correctIndex": 0,
+                "explanation": "سبب مختصر للإجابة الصحيحة"
+              }
+            ]
+        """.trimIndent()
+
+        Thread {
+            try {
+                val url = URL("[https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey](https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey)")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    doOutput = true
+                    connectTimeout = 20000
+                    readTimeout = 25000
+                }
+                val body = JSONObject().apply {
+                    put("contents", JSONArray().put(JSONObject().apply {
+                        put("parts", JSONArray().put(JSONObject().put("text", prompt)))
+                    }))
+                }.toString()
+
+                OutputStreamWriter(conn.outputStream, "UTF-8").use { it.write(body) }
+                if (conn.responseCode !in 200..299) {
+                    onDone(null, "خطأ من خدمة الذكاء الاصطناعي (${conn.responseCode})")
+                    return@Thread
+                }
+                val rawResp = conn.inputStream.bufferedReader().use { it.readText() }
+                val root = JSONObject(rawResp)
+                val textOut = root.optJSONArray("candidates")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("content")
+                    ?.optJSONArray("parts")
+                    ?.optJSONObject(0)
+                    ?.optString("text")
+                    .orEmpty()
+                    .replace("```json", "")
+                    .replace("```", "")
+                    .trim()
+
+                val arr = JSONArray(textOut)
+                val list = mutableListOf<DraftQuestion>()
+                for (i in 0 until minOf(5, arr.length())) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val qText = obj.optString("text").trim()
+                    val optsJson = obj.optJSONArray("options") ?: continue
+                    val opts = (0 until 4).map { idx -> optsJson.optString(idx).trim() }
+                    if (qText.isEmpty() || opts.any { it.isEmpty() }) continue
+                    val cIdx = obj.optInt("correctIndex", 0).coerceIn(0, 3)
+                    val exp = obj.optString("explanation").trim()
+                    list.add(DraftQuestion(qText, opts, cIdx, exp))
+                }
+                if (list.isEmpty()) onDone(null, "لم يتم استخراج أسئلة صالحة من الرد")
+                else onDone(list, null)
+            } catch (e: Exception) {
+                onDone(null, e.message ?: "تعذّر الاتصال بخدمة الذكاء الاصطناعي")
+            }
+        }.start()
     }
 
     private fun loadExisting() {
