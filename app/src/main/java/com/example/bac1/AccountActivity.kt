@@ -49,7 +49,7 @@ class AccountActivity : AppCompatActivity() {
         }
 
         if (savedName.isNotEmpty()) {
-            LeaderboardManager.submitScore(studentId, savedName, points)
+            LeaderboardManager.submitScore(studentId, savedName, points, isPrep3)
         }
 
         saveNameButton.setOnClickListener {
@@ -60,7 +60,7 @@ class AccountActivity : AppCompatActivity() {
                 nameInput.isEnabled = false
                 saveNameButton.isEnabled = false
                 saveNameButton.text = "الاسم محفوظ"
-                LeaderboardManager.submitScore(studentId, name, points)
+                LeaderboardManager.submitScore(studentId, name, points, isPrep3)
             }
         }
 
@@ -75,46 +75,7 @@ class AccountActivity : AppCompatActivity() {
                     .setView(pinInput)
                     .setPositiveButton("دخول") { _, _ ->
                         if (pinInput.text.toString() == "7391") {
-                            val items = arrayOf(
-                                "➕ أسئلة اليوم",
-                                "⚔️ أسئلة تحدي الأصحاب",
-                                "📢 التقييمات الأسبوعية",
-                                "💡 الاقتراحات",
-                                "🆔 معرّف حسابي (للقواعد)",
-                                "🧹 تنضيف أرقام الطلاب القديمة",
-                                "📚 إدارة قاموس 1Bac"
-                            )
-                            android.app.AlertDialog.Builder(this)
-                                .setTitle("لوحة الأدمن")
-                                .setItems(items) { _, which ->
-                                    when (which) {
-                                        0 -> startActivity(
-                                            Intent(this, AdminQuestionsActivity::class.java)
-                                        )
-
-                                        1 -> startActivity(
-                                            Intent(this, AdminQuestionsActivity::class.java)
-                                                .putExtra("collection", "friendChallenges")
-                                        )
-
-                                        2 -> startActivity(
-                                            Intent(this, AdminWeeklyActivity::class.java)
-                                        )
-
-                                        3 -> startActivity(
-                                            Intent(this, AdminSuggestionsActivity::class.java)
-                                        )
-
-                                        4 -> showMyUid()
-
-                                        5 -> cleanOldPhones()
-
-                                        6 -> startActivity(
-                                            Intent(this, DictionaryAdminActivity::class.java)
-                                        )
-                                    }
-                                }
-                                .show()
+                            showAdminStagePicker()
                         }
                     }
                     .setNegativeButton("إلغاء", null)
@@ -137,7 +98,7 @@ class AccountActivity : AppCompatActivity() {
             inviteBtn.visibility = View.VISIBLE
             inviteBtn.setOnClickListener {
                 val invitedCount = prefs.getInt("invited_friends_count", 0)
-                val message = "ادع أصدقاءك لتحميل تطبيق 1Bac واكسب نقطة في المسابقة الشهرية لكل صديق!\n\n" +
+                val message = "ادع أصدقاءك لتحميل تطبيق 1Bac واكسب نقطة في المسابقة الأسبوعية لكل صديق!\n\n" +
                     "كود الدعوة الخاص بك: $studentId\n" +
                     "أصدقاؤك الذين انضموا: $invitedCount من 5\n\n" +
                     "اطلب من صديقك إدخال هذا الكود عند تسجيله لأول مرة في التطبيق."
@@ -155,6 +116,95 @@ class AccountActivity : AppCompatActivity() {
                     .show()
             }
         }
+    }
+
+    private fun showAdminStagePicker() {
+        val stages = arrayOf("📚 أولى ثانوي", "🎓 تالتة إعدادي")
+        android.app.AlertDialog.Builder(this)
+            .setTitle("لوحة الأدمن — اختر المرحلة")
+            .setItems(stages) { _, which ->
+                when (which) {
+                    0 -> showFirstSecAdminMenu()
+                    1 -> showPrep3AdminMenu()
+                }
+            }
+            .setNegativeButton("إغلاق", null)
+            .show()
+    }
+
+    private fun showFirstSecAdminMenu() {
+        val items = arrayOf(
+            "➕ أسئلة اليوم",
+            "⚔️ أسئلة تحدي الأصحاب",
+            "📢 التقييمات الأسبوعية",
+            "💡 الاقتراحات",
+            "🆔 معرّف حسابي (للقواعد)",
+            "🧹 تنضيف أرقام الطلاب القديمة",
+            "📚 إدارة قاموس 1Bac"
+        )
+        android.app.AlertDialog.Builder(this)
+            .setTitle("لوحة الأدمن — أولى ثانوي")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> startActivity(
+                        Intent(this, AdminQuestionsActivity::class.java)
+                            .putExtra("collection", "dailyChallenges")
+                    )
+
+                    1 -> startActivity(
+                        Intent(this, AdminQuestionsActivity::class.java)
+                            .putExtra("collection", "friendChallenges")
+                    )
+
+                    2 -> startActivity(
+                        Intent(this, AdminWeeklyActivity::class.java)
+                            .putExtra("collection", "weeklyUpdates")
+                    )
+
+                    3 -> startActivity(
+                        Intent(this, AdminSuggestionsActivity::class.java)
+                    )
+
+                    4 -> showMyUid()
+
+                    5 -> cleanOldPhones()
+
+                    6 -> startActivity(
+                        Intent(this, DictionaryAdminActivity::class.java)
+                    )
+                }
+            }
+            .show()
+    }
+
+    private fun showPrep3AdminMenu() {
+        val items = arrayOf(
+            "🤖 تحدي اليوم (توليد AI ومراجعة)",
+            "⚔️ أسئلة تحدي الأصحاب",
+            "📝 إضافة المراجعات"
+        )
+        android.app.AlertDialog.Builder(this)
+            .setTitle("لوحة الأدمن — تالتة إعدادي")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> startActivity(
+                        Intent(this, AdminQuestionsActivity::class.java)
+                            .putExtra("collection", "dailyChallenges_prep3")
+                    )
+
+                    1 -> startActivity(
+                        Intent(this, AdminQuestionsActivity::class.java)
+                            .putExtra("collection", "friendChallenges_prep3")
+                    )
+
+                    2 -> startActivity(
+                        Intent(this, AdminWeeklyActivity::class.java)
+                            .putExtra("collection", "weeklyUpdates_prep3")
+                            .putExtra("isReviews", true)
+                    )
+                }
+            }
+            .show()
     }
 
     private fun showMyUid() {
@@ -177,7 +227,6 @@ class AccountActivity : AppCompatActivity() {
         }
     }
 
-    // يمسح أرقام الموبايل القديمة من students (الأرقام الجديدة بتتحفظ في مكان خاص)
     private fun cleanOldPhones() {
         val db = com.google.firebase.firestore.FirebaseFirestore.getInstance()
         Toast.makeText(this, "جارٍ التنضيف...", Toast.LENGTH_SHORT).show()
