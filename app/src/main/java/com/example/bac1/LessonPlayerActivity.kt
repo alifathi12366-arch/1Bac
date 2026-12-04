@@ -169,7 +169,7 @@ class LessonPlayerActivity : AppCompatActivity() {
     }
 
     // ---------- التحميل ----------
-    private fun load() {
+        private fun load() {
         db.collection("courses").document(courseId).get()
             .addOnSuccessListener { c ->
                 if (!c.exists()) {
@@ -179,18 +179,15 @@ class LessonPlayerActivity : AppCompatActivity() {
                 courseTitle = c.getString("title") ?: ""
                 teacherCode = c.getString("teacherCode") ?: ""
                 passPercent = (c.getLong("passPercent") ?: 60L).toInt()
-                val all = CourseUtil.parseLessons(c.get("lessons"))
-                CourseUtil.myGroups(db, teacherCode, studentName) { mine ->
-                    visible = CourseUtil.visible(all, mine)
-                    lessonIdx = visible.indexOfFirst { it.id == lessonId }
-                    if (lessonIdx < 0) {
-                        showMessage("الدرس ده مش متاح لمجموعتك")
-                    } else {
-                        lesson = visible[lessonIdx]
-                        db.collection("courseProgress").document("${courseId}_$playerKey").get()
-                            .addOnSuccessListener { p -> onProgress(p) }
-                            .addOnFailureListener { showMessage("تعذّر الاتصال، تحقق من الإنترنت وحاول تاني.") }
-                    }
+                visible = CourseUtil.parseLessons(c.get("lessons"))
+                lessonIdx = visible.indexOfFirst { it.id == lessonId }
+                if (lessonIdx < 0) {
+                    showMessage("الدرس ده مش متاح")
+                } else {
+                    lesson = visible[lessonIdx]
+                    db.collection("courseProgress").document("${courseId}_$playerKey").get()
+                        .addOnSuccessListener { p -> onProgress(p) }
+                        .addOnFailureListener { showMessage("تعذّر الاتصال، تحقق من الإنترنت وحاول تاني.") }
                 }
             }
             .addOnFailureListener { showMessage("تعذّر الاتصال، تحقق من الإنترنت وحاول تاني.") }
