@@ -10,6 +10,7 @@ object TeacherPlatforms {
         val code: String, val title: String, val display: String, val grade: String,
         val joinCode: String, val students: Long, val isRoot: Boolean
     )
+        const val FIRST = "أولى ثانوي"
 
     val grades = listOf(
         "أولى ثانوي", "تانية ثانوي", "تالتة ثانوي",
@@ -55,7 +56,7 @@ object TeacherPlatforms {
                 val rootP = Platform(
                     root, "المنصة الرئيسية",
                     rd.getString("name") ?: (prefs.getString("teacher_name", "") ?: ""),
-                    rd.getString("grade") ?: "", jc, rd.getLong("studentsCount") ?: 0L, true
+                    (rd.getString("grade") ?: "").ifEmpty { FIRST }, jc, rd.getLong("studentsCount") ?: 0L, true
                 )
                 db.collection("teachers").whereEqualTo("parentCode", root).get()
                     .addOnSuccessListener { rs ->
@@ -126,5 +127,10 @@ object TeacherPlatforms {
         )
             .addOnSuccessListener { cb(true) }
             .addOnFailureListener { cb(false) }
+                fun setGrade(db: FirebaseFirestore, code: String, grade: String, cb: (Boolean) -> Unit) {
+        db.collection("teachers").document(code).update("grade", grade)
+            .addOnSuccessListener { cb(true) }
+            .addOnFailureListener { cb(false) }
+                }
     }
 }
