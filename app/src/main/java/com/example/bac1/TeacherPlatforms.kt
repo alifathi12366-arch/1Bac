@@ -10,7 +10,8 @@ object TeacherPlatforms {
         val code: String, val title: String, val display: String, val grade: String,
         val joinCode: String, val students: Long, val isRoot: Boolean
     )
-        const val FIRST = "أولى ثانوي"
+
+    const val FIRST = "أولى ثانوي"
 
     val grades = listOf(
         "أولى ثانوي", "تانية ثانوي", "تالتة ثانوي",
@@ -127,10 +128,11 @@ object TeacherPlatforms {
         )
             .addOnSuccessListener { cb(true) }
             .addOnFailureListener { cb(false) }
-                fun setGrade(db: FirebaseFirestore, code: String, grade: String, cb: (Boolean) -> Unit) {
+    }
+
+    fun setGrade(db: FirebaseFirestore, code: String, grade: String, cb: (Boolean) -> Unit) {
         db.collection("teachers").document(code).update("grade", grade)
             .addOnSuccessListener { cb(true) }
             .addOnFailureListener { cb(false) }
-                }
     }
 }
