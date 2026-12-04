@@ -33,7 +33,7 @@ class LeaderboardAdapter(
         if (rank == 1) {
             holder.crownText.visibility = View.VISIBLE
             holder.crownText.text = "👑"
-            holder.nameText.text = "$name (بطل الشهر)"
+            holder.nameText.text = "$name (بطل الأسبوع)"
         } else {
             holder.crownText.visibility = View.GONE
         }
