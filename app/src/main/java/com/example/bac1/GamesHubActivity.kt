@@ -97,5 +97,17 @@ class GamesHubActivity : AppCompatActivity() {
                 )
             }
         }
+        CardKit.addCard(
+            this, row, "فلاش كارد", "اسمع النطق وخمّن المعنى أو الكلمة", "🃏",
+            "#DCFCE7", "#BBF7D0", "#15803D"
+        ) {
+            if (isTeacher) {
+                startActivity(Intent(this, FlashcardTeacherHomeActivity::class.java))
+            } else {
+                startActivity(
+                    Intent(this, FlashcardStudentActivity::class.java).putExtra("teacherCode", teacherCode)
+                )
+            }
+        }
     }
 }
