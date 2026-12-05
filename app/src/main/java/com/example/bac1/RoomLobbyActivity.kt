@@ -183,6 +183,17 @@ class RoomLobbyActivity : AppCompatActivity() {
             }
             container.addView(tv("${idx + 1}. $name #$id\n     $line", 15f))
         }
+        val target = if ((d.getString("gameType") ?: "speed_60") == "genius") {
+    GeniusPlayActivity::class.java.name
+} else {
+    RoomPlayActivity::class.java.name
+}
+val i = Intent(this, InterstitialActivity::class.java).apply {
+    putExtra("TARGET_CLASS", target)
+    putExtra("code", code)
+}
+startActivity(i)
+
 
         // ---------- الرسائل الجاهزة ----------
         container.addView(tv("💬 الرسائل", 18f, true))
