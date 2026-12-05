@@ -23,7 +23,7 @@ object AdminAssistantsDialog {
         val scroll = ScrollView(ctx)
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(ctx, 18), dp(14), dp(ctx, 18), dp(14))
+            setPadding(dp(ctx, 18), dp(ctx, 14), dp(ctx, 18), dp(ctx, 14))
         }
         scroll.addView(box)
 
@@ -95,7 +95,7 @@ object AdminAssistantsDialog {
                     textSize = 13f
                 }
             )
-            AdminAssistantManager.listAssistants { assistants ->
+            AdminAssistantManager.listAssistants { assistants: List<AdminAssistantManager.AssistantAccount> ->
                 listBox.removeAllViews()
                 if (assistants.isEmpty()) {
                     listBox.addView(
@@ -107,7 +107,7 @@ object AdminAssistantsDialog {
                     return@listAssistants
                 }
 
-                assistants.forEach { acc ->
+                assistants.forEach { acc: AdminAssistantManager.AssistantAccount ->
                     val row = LinearLayout(ctx).apply {
                         orientation = LinearLayout.VERTICAL
                         setBackgroundColor(Color.parseColor("#F3F4F6"))
@@ -121,8 +121,8 @@ object AdminAssistantsDialog {
                     }
 
                     val permsNames = AdminAssistantManager.ALL_PERMISSIONS
-                        .filter { it.first in acc.permissions }
-                        .joinToString(" · ") { it.second }
+                        .filter { pair -> pair.first in acc.permissions }
+                        .joinToString(" · ") { pair -> pair.second }
                         .ifEmpty { "بدون صلاحيات" }
 
                     row.addView(
