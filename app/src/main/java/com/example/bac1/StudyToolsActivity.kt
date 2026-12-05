@@ -41,7 +41,7 @@ class StudyToolsActivity : AppCompatActivity() {
 
     private fun addAiTeacherCard() {
         val anchorView: View? = findViewById(R.id.cardBank)
-        val parentGroup: ViewGroup? = when (val p = anchorView?.parent) {
+        val candidateGroup: ViewGroup? = when (val p = anchorView?.parent) {
             is ViewGroup -> p
             else -> {
                 val root = findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
@@ -51,7 +51,8 @@ class StudyToolsActivity : AppCompatActivity() {
                     else -> null
                 }
             }
-        } ?: return
+        }
+        val targetGroup = candidateGroup ?: return
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -99,10 +100,10 @@ class StudyToolsActivity : AppCompatActivity() {
         )
 
         val insertIndex = if (anchorView != null) {
-            (parentGroup.indexOfChild(anchorView) + 1).coerceAtMost(parentGroup.childCount)
+            (targetGroup.indexOfChild(anchorView) + 1).coerceAtMost(targetGroup.childCount)
         } else {
-            parentGroup.childCount
+            targetGroup.childCount
         }
-        parentGroup.addView(card, insertIndex)
+        targetGroup.addView(card, insertIndex)
     }
 }
