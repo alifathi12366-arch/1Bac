@@ -88,7 +88,6 @@ object ChallengeManager {
         }.addOnFailureListener { onResult(-1) }
     }
 
-    // إنشاء غرفة مجانية بدون خصم نقاط، مع اختيار المادة وعدد الأسئلة للعبة تحدي الـ 60 ثانية
     fun createSpeed60Room(
         ctx: Context,
         studentId: String,
@@ -138,7 +137,8 @@ object ChallengeManager {
         }
         attempt(3)
     }
-        fun createGeniusRoom(
+
+    fun createGeniusRoom(
         ctx: Context,
         studentId: String,
         studentName: String,
@@ -194,8 +194,7 @@ object ChallengeManager {
                 }
         }
         attempt(3)
-        }
-        
+    }
 
     fun joinRoom(
         code: String, studentId: String, studentName: String,
