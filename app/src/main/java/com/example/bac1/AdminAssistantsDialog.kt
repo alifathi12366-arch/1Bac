@@ -53,7 +53,7 @@ object AdminAssistantsDialog {
                 text = "الصلاحيات المسموحة له في صفحة الأدمن:"
                 textSize = 14f
                 setTypeface(null, Typeface.BOLD)
-                setPadding(0, dp(10), 0, dp(4))
+                setPadding(0, dp(ctx, 10), 0, dp(ctx, 4))
             }
         )
 
@@ -78,7 +78,7 @@ object AdminAssistantsDialog {
                 text = "المساعدون الحاليون (إخراجك أنت فقط):"
                 textSize = 15f
                 setTypeface(null, Typeface.BOLD)
-                setPadding(0, dp(16), 0, dp(6))
+                setPadding(0, dp(ctx, 16), 0, dp(ctx, 6))
             }
         )
 
@@ -111,12 +111,12 @@ object AdminAssistantsDialog {
                     val row = LinearLayout(ctx).apply {
                         orientation = LinearLayout.VERTICAL
                         setBackgroundColor(Color.parseColor("#F3F4F6"))
-                        setPadding(dp(10), dp(8), dp(10), dp(8))
+                        setPadding(dp(ctx, 10), dp(ctx, 8), dp(ctx, 10), dp(ctx, 8))
                         layoutParams = LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT,
                             LinearLayout.LayoutParams.WRAP_CONTENT
                         ).apply {
-                            topMargin = dp(6)
+                            topMargin = dp(ctx, 6)
                         }
                     }
 
@@ -138,7 +138,7 @@ object AdminAssistantsDialog {
                             text = "الصلاحيات: $permsNames"
                             textSize = 12f
                             setTextColor(Color.parseColor("#4B5563"))
-                            setPadding(0, dp(2), 0, dp(6))
+                            setPadding(0, dp(ctx, 2), 0, dp(ctx, 6))
                         }
                     )
 
@@ -156,15 +156,19 @@ object AdminAssistantsDialog {
                                 LinearLayout.LayoutParams.WRAP_CONTENT,
                                 1f
                             ).apply {
-                                marginEnd = dp(6)
+                                marginEnd = dp(ctx, 6)
                             }
                             setOnClickListener {
                                 etName.setText(acc.name)
                                 etCode.setText(acc.code)
-                                permCheckBoxes.forEach { cb ->
+                                permCheckBoxes.forEach { cb: CheckBox ->
                                     cb.isChecked = (cb.tag as? String) in acc.permissions
                                 }
-                                Toast.makeText(ctx, "تم تحميل بيانات ${acc.name} للتعديل", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                                    ctx,
+                                    "تم تحميل بيانات ${acc.name} للتعديل",
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
                         }
                     )
@@ -181,7 +185,7 @@ object AdminAssistantsDialog {
                                     .setTitle("تأكيد الإخراج")
                                     .setMessage("هل تريد إخراج \"${acc.name}\" (كود ${acc.code}) من صفحة الأدمن؟")
                                     .setPositiveButton("إخراج") { _, _ ->
-                                        AdminAssistantManager.removeAssistant(acc.code) { ok, msg ->
+                                        AdminAssistantManager.removeAssistant(acc.code) { ok: Boolean, msg: String ->
                                             Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
                                             if (ok) refreshList()
                                         }
@@ -200,15 +204,15 @@ object AdminAssistantsDialog {
 
         btnSave.setOnClickListener {
             val selectedPerms = permCheckBoxes
-                .filter { it.isChecked }
-                .mapNotNull { it.tag as? String }
+                .filter { cb: CheckBox -> cb.isChecked }
+                .mapNotNull { cb: CheckBox -> cb.tag as? String }
                 .toSet()
 
             AdminAssistantManager.addOrUpdateAssistant(
                 name = etName.text.toString(),
                 code = etCode.text.toString(),
                 permissions = selectedPerms
-            ) { ok, msg ->
+            ) { ok: Boolean, msg: String ->
                 Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
                 if (ok) {
                     etName.text.clear()
