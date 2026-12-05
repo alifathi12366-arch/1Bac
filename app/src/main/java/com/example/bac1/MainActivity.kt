@@ -95,7 +95,7 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- الهيدر ----------
     private fun setupHeader() {
-        findViewById<ImageView>(R.id.ivLogo).setImageBitmap(spr(299, 325, 270, 193))
+        findViewById<ImageView>(R.id.ivLogo).setImageResource(R.drawable.taalimna_logo)
         findViewById<ImageView>(R.id.ivBanner).setImageBitmap(spr(0, 0, 810, 321))
 
         val avatar = findViewById<ImageView>(R.id.ivAvatar)
