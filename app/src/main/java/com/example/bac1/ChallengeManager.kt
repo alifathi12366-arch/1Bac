@@ -138,6 +138,64 @@ object ChallengeManager {
         }
         attempt(3)
     }
+        fun createGeniusRoom(
+        ctx: Context,
+        studentId: String,
+        studentName: String,
+        subject: String,
+        count: Int,
+        onResult: (code: String?, error: String?) -> Unit
+    ) {
+        val qs = pickBankQuestions(ctx, subject, count)
+        if (qs.isEmpty()) {
+            onResult(null, "لا توجد أسئلة كافية في بنك الأسئلة للمادة ($subject)")
+            return
+        }
+
+        fun attempt(left: Int) {
+            val code = randomCode()
+            val roomRef = db().collection("rooms").document(code)
+            db().runTransaction(Transaction.Function<String> { tx ->
+                val room = tx.get(roomRef)
+                if (room.exists()) fail("collision")
+                val now = System.currentTimeMillis()
+                tx.set(
+                    roomRef,
+                    hashMapOf(
+                        "code" to code,
+                        "ownerId" to studentId,
+                        "ownerName" to studentName,
+                        "gameType" to "genius",
+                        "subject" to subject,
+                        "createdAt" to now,
+                        "expiresAt" to now + ROOM_MILLIS,
+                        "maxPlayers" to MAX_PLAYERS,
+                        "timerSeconds" to 3,
+                        "questionCount" to qs.size,
+                        "questions" to qs,
+                        "players" to listOf(hashMapOf("id" to studentId, "name" to studentName)),
+                        "playerIds" to listOf(studentId),
+                        "geniusIndex" to 0,
+                        "buzzerId" to "",
+                        "buzzerName" to "",
+                        "buzzerAtMs" to 0L,
+                        "triedIds" to emptyList<String>(),
+                        "revealColor" to "",
+                        "revealOptIndex" to -1,
+                        "geniusFinished" to false
+                    )
+                )
+                code
+            }).addOnSuccessListener { onResult(code, null) }
+                .addOnFailureListener { e ->
+                    val m = e.message ?: ""
+                    if (m.contains("collision") && left > 0) attempt(left - 1)
+                    else onResult(null, "تعذّر إنشاء الغرفة، تحقق من الإنترنت")
+                }
+        }
+        attempt(3)
+        }
+        
 
     fun joinRoom(
         code: String, studentId: String, studentName: String,
