@@ -9,7 +9,6 @@ import android.os.CountDownTimer
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
-import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
@@ -21,6 +20,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Transaction
 
 class GeniusPlayActivity : AppCompatActivity() {
@@ -220,7 +220,6 @@ class GeniusPlayActivity : AppCompatActivity() {
         val iHaveBuzz = buzzerId == studentId
         val someoneHasBuzz = buzzerId.isNotEmpty()
 
-        // إدارة عداد الـ 3 ثواني لما يكون في طالب ضاغط الباز ولسه مفيش إجابة معلنة
         buzzTimer?.cancel()
         if (someoneHasBuzz && revealColor.isEmpty() && buzzerAtMs > 0L) {
             val elapsed = System.currentTimeMillis() - buzzerAtMs
@@ -233,6 +232,7 @@ class GeniusPlayActivity : AppCompatActivity() {
                         val sec = ((ms + 999) / 1000).coerceAtMost(3)
                         tvTimer.text = "⏱ $sec"
                     }
+
                     override fun onFinish() {
                         tvTimer.text = "⏱ 0"
                         onBuzzExpired(qIdx, buzzerId, q.correct, triedIds)
@@ -243,7 +243,6 @@ class GeniusPlayActivity : AppCompatActivity() {
             tvTimer.text = "⏱ 3"
         }
 
-        // حالة الأزرار والتظليل العام للطلاب
         btnBuzz.isEnabled = !someoneHasBuzz && !iTried && revealColor.isEmpty()
         btnBuzz.text = when {
             revealColor == "green" -> "✅ تمت الإجابة الصحيحة"
@@ -258,7 +257,7 @@ class GeniusPlayActivity : AppCompatActivity() {
 
         optionButtons.forEachIndexed { idx, btn ->
             if (idx < q.options.size) {
-                btn.visibility = View.VISIBLE
+                btn.visibility = android.view.View.VISIBLE
                 btn.text = q.options[idx]
 
                 val colorHex = when {
@@ -270,7 +269,7 @@ class GeniusPlayActivity : AppCompatActivity() {
                 btn.isEnabled = canChooseOption
                 btn.setOnClickListener { submitAnswer(qIdx, idx, q.correct) }
             } else {
-                btn.visibility = View.GONE
+                btn.visibility = android.view.View.GONE
             }
         }
 
@@ -306,30 +305,32 @@ class GeniusPlayActivity : AppCompatActivity() {
                     "buzzerAtMs" to System.currentTimeMillis()
                 )
             )
+            Unit
         })
     }
 
     private fun onBuzzExpired(qIdx: Int, buzzerId: String, correctIdx: Int, currentTried: List<String>) {
-        val updatedTried = (currentTried + buzzerId).distinct()
-        val allExhausted = playerIds.isNotEmpty() && updatedTried.size >= playerIds.size
-        val updates = mutableMapOf<String, Any>(
-            "buzzerId" to "",
-            "buzzerName" to "",
-            "buzzerAtMs" to 0L,
-            "triedIds" to updatedTried
-        )
-        if (allExhausted) {
-            updates["revealColor"] = "green"
-            updates["revealOptIndex"] = correctIdx
-        }
-        db.collection("rooms").document(code)
-            .whereEqualTo("geniusIndex", qIdx.toLong())
-            .get()
-            .addOnSuccessListener { snap ->
-                if (!snap.isEmpty) {
-                    db.collection("rooms").document(code).update(updates)
-                }
+        val roomRef = db.collection("rooms").document(code)
+        roomRef.get().addOnSuccessListener { d ->
+            if (!d.exists()) return@addOnSuccessListener
+            val curIdx = (d.getLong("geniusIndex") ?: 0L).toInt()
+            val curBuzzer = d.getString("buzzerId") ?: ""
+            if (curIdx != qIdx || curBuzzer != buzzerId) return@addOnSuccessListener
+
+            val updatedTried = (currentTried + buzzerId).distinct()
+            val allExhausted = playerIds.isNotEmpty() && updatedTried.size >= playerIds.size
+            val updates = mutableMapOf<String, Any>(
+                "buzzerId" to "",
+                "buzzerName" to "",
+                "buzzerAtMs" to 0L,
+                "triedIds" to updatedTried
+            )
+            if (allExhausted) {
+                updates["revealColor"] = "green"
+                updates["revealOptIndex"] = correctIdx
             }
+            roomRef.update(updates)
+        }
     }
 
     private fun submitAnswer(qIdx: Int, chosenIdx: Int, correctIdx: Int) {
@@ -385,7 +386,7 @@ class GeniusPlayActivity : AppCompatActivity() {
                         "total" to questions.size,
                         "finished" to false
                     ),
-                    com.google.firebase.firestore.SetOptions.merge()
+                    SetOptions.merge()
                 )
             }
         }
@@ -427,7 +428,7 @@ class GeniusPlayActivity : AppCompatActivity() {
                 "finished" to true,
                 "finishedAt" to FieldValue.serverTimestamp()
             ),
-            com.google.firebase.firestore.SetOptions.merge()
+            SetOptions.merge()
         ).addOnCompleteListener {
             finish()
         }
