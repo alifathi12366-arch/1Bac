@@ -98,6 +98,23 @@ class MainActivity : AppCompatActivity() {
         findViewById<ImageView>(R.id.ivLogo).setImageResource(R.drawable.taalimna_logo)
         findViewById<ImageView>(R.id.ivBanner).setImageBitmap(spr(0, 0, 810, 321))
 
+        val welcomeCard = findViewById<LinearLayout>(R.id.welcomeStageCard)
+        val cardBg = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.parseColor("#7A33E0"), Color.parseColor("#4F1AA0"))
+        )
+        cardBg.cornerRadius = dp(18).toFloat()
+        welcomeCard.background = cardBg
+
+        val tvWelcome = findViewById<TextView>(R.id.tvWelcomeTitle)
+        val tvSubtitle = findViewById<TextView>(R.id.tvStageSubtitle)
+        tvWelcome.text = "مرحباً بك في تعليمنا"
+        tvSubtitle.text = if (Grade.isPrep3(this)) {
+            "استعد للتفوق في الشهادة الإعدادية"
+        } else {
+            "استعد للتفوق في أولى بكالوريا"
+        }
+
         val avatar = findViewById<ImageView>(R.id.ivAvatar)
         avatar.setImageBitmap(spr(583, 551, 139, 139))
         avatar.setOnClickListener { open(AccountActivity::class.java) }
@@ -404,8 +421,8 @@ class MainActivity : AppCompatActivity() {
                         val builder = android.app.AlertDialog.Builder(this)
                         builder.setTitle(if (force) "تحديث إجباري" else "تحديث جديد متاح")
                         builder.setMessage(
-                            if (force) "لازم تحدّث التطبيق عشان تكمل استخدامه، حمّل النسخة الجديدة"
-                            else "فيه نسخة جديدة من التطبيق، حمّلها دلوقتي"
+                            if (force) "لازم تحدّث تعليمنا عشان تكمل استخدامه، حمّل النسخة الجديدة"
+                            else "فيه نسخة جديدة من تعليمنا، حمّلها دلوقتي"
                         )
                         builder.setPositiveButton("تحميل") { _, _ -> open() }
                         if (force) builder.setCancelable(false)
@@ -480,31 +497,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onResume() {
-    super.onResume()
-    if (uiReady) {
-        AuthGate.ensure { ok ->
-            if (ok) {
-                val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
-                val id = prefs.all["student_id"]?.toString().orEmpty()
-                val key = if (id.isNotEmpty()) id
-                else (prefs.getString("student_phone", "") ?: "").filter { it.isDigit() }
+        super.onResume()
+        if (uiReady) {
+            AuthGate.ensure { ok ->
+                if (ok) {
+                    val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
+                    val id = prefs.all["student_id"]?.toString().orEmpty()
+                    val key = if (id.isNotEmpty()) id
+                    else (prefs.getString("student_phone", "") ?: "").filter { it.isDigit() }
 
-                refreshHomeCards()
-                showTeacherBanners()
-                showNotices()
+                    refreshHomeCards()
+                    showTeacherBanners()
+                    showNotices()
 
-                WeeklyCertificateHelper.checkAndShowIfEligible(
-                    activity = this,
-                    studentKey = key,
-                    isPrep3 = Grade.isPrep3(this)
-                )
-            }
+                    WeeklyCertificateHelper.checkAndShowIfEligible(
+                        activity = this,
+                        studentKey = key,
+                        isPrep3 = Grade.isPrep3(this)
+                    )
+                }
+               }
         }
     }
-    }
-    
-
-    private fun showTeacherBanners() {
+private fun showTeacherBanners() {
         val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
         val codes = prefs.getStringSet("joined_teacher_codes", emptySet()) ?: emptySet()
         if (codes.isEmpty()) return
@@ -526,7 +541,7 @@ class MainActivity : AppCompatActivity() {
                     t.textSize = 15f
                     t.setTextColor(0xFF4E342E.toInt())
                     t.setBackgroundColor(0xFFFFE082.toInt())
-     val pad = (14 * resources.displayMetrics.density).toInt()
+                    val pad = (14 * resources.displayMetrics.density).toInt()
                     t.setPadding(pad, pad, pad, pad)
                     val lp = ViewGroup.MarginLayoutParams(-1, -2)
                     lp.topMargin = (8 * resources.displayMetrics.density).toInt()
@@ -628,3 +643,5 @@ class MainActivity : AppCompatActivity() {
         }
     }
 }
+    
+           
