@@ -70,7 +70,7 @@ class TeacherDashboardActivity : AppCompatActivity() {
         opts.inScaled = false
         sheet = BitmapFactory.decodeResource(resources, R.drawable.home_sprites, opts)
 
-        findViewById<ImageView>(R.id.ivLogo).setImageBitmap(spr(299, 325, 270, 193))
+        findViewById<ImageView>(R.id.ivLogo).setImageResource(R.drawable.taalimna_logo)
 
         tvWelcome = findViewById(R.id.tvWelcome)
         tvSubject = findViewById(R.id.tvSubject)
