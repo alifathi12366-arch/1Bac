@@ -813,7 +813,7 @@ class EnglishWordsActivity : AppCompatActivity(),
         )
 
         speakButton.setOnClickListener {
-            speak(word.en)
+            speak(word.en.substringBefore("،").trim())
         }
 
         row.addView(speakButton)
