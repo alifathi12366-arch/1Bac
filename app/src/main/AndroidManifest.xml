@@ -167,6 +167,10 @@
     android:name=".FlashcardStudentActivity"
     android:exported="false" />
         <activity android:name=".GeniusPlayActivity" />
+        <activity
+    android:name=".AiTeacherActivity"
+    android:exported="false" />
+        
         
 
 <provider
