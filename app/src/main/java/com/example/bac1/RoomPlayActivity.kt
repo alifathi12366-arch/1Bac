@@ -124,11 +124,11 @@ class RoomPlayActivity : AppCompatActivity() {
                 } else {
                     val subj = d.getString("subject") ?: "عشوائي"
                     val rules = "اللعبة: تحدي الـ $timerSeconds ثانية · المادة: $subj\n" +
-                            "عدد الأسئلة: ${questions.size} — حل أكبر عدد ممكن من الأسئلة في $timerSeconds ثانية!\n" +
-                            "كل إجابة صحيحة = +1 نقطة في ترتيب الغرفة، والأكثر إجابات صحيحة يكسب.\n\n" +
-                            "⚠️ تنبيهات مهمة:\n" +
-                            "• إذا غادرتَ التطبيق أثناء التحدي يُنهى التحدي وتُحسب نتيجتك الحالية.\n" +
-                            "• التقاط الشاشة غير متاح داخل التحدي."
+                        "عدد الأسئلة: ${questions.size} — حل أكبر عدد ممكن من الأسئلة في $timerSeconds ثانية!\n" +
+                        "كل إجابة صحيحة = +1 نقطة في ترتيب الغرفة، والأكثر إجابات صحيحة يكسب.\n\n" +
+                        "⚠️ تنبيهات مهمة:\n" +
+                        "• إذا غادرتَ التطبيق أثناء التحدي يُنهى التحدي وتُحسب نتيجتك الحالية.\n" +
+                        "• التقاط الشاشة غير متاح داخل التحدي."
                     showInfo("⚔️ غرفة $code", rules, true)
                 }
             }.addOnFailureListener { showInfo("تعذّر الاتصال", "تحقق من الإنترنت ثم حاول مجددًا.", false) }
@@ -165,6 +165,7 @@ class RoomPlayActivity : AppCompatActivity() {
                 override fun onTick(ms: Long) {
                     tvTimer.text = "⏱ ${(ms + 999) / 1000}"
                 }
+
                 override fun onFinish() {
                     tvTimer.text = "⏱ 0"
                     finishChallenge(false)
@@ -213,7 +214,6 @@ class RoomPlayActivity : AppCompatActivity() {
         val q = questions[index]
         if (chosen == q.correct) score++
 
-        // تحديث النتيجة لحظياً لترتيب الغرفة
         resultRef().update(
             mapOf(
                 "score" to score,
@@ -227,7 +227,6 @@ class RoomPlayActivity : AppCompatActivity() {
             optionButtons[chosen].backgroundTintList = ColorStateList.valueOf(Color.parseColor("#C62828"))
         }
 
-        // في تحدي الـ 60 ثانية ننتقل سريعاً للسؤال التالي للحفاظ على سرعة اللعب
         handler.postDelayed({
             if (state == State.RUNNING) {
                 index++
