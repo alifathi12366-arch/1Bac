@@ -119,40 +119,55 @@ class RoomLobbyActivity : AppCompatActivity() {
             startActivity(i)
         }
 
-        container.addView(tv("⚔️ غرفة التحدي", 22f, true))
+        val gameLabel = if (d.getString("gameType") == "genius") "العباقرة 🧠" else "تحدي الـ 60 ثانية ⏱️"
+        container.addView(tv("⚔️ غرفة التحدي ($gameLabel)", 22f, true))
         container.addView(tv("الكود: $code", 28f, true))
-        container.addView(tv(
-            "أنشأها: $owner · $qCount سؤال · " + when {
-                settled -> "انتهى التحدي"
-                expired -> "انتهت صلاحيتها"
-                else -> "تنتهي بعد $hoursLeft ساعة"
-            }, 13f))
+        container.addView(
+            tv(
+                "أنشأها: $owner · $qCount سؤال · " + when {
+                    settled -> "انتهى التحدي"
+                    expired -> "انتهت صلاحيتها"
+                    else -> "تنتهي بعد $hoursLeft ساعة"
+                },
+                13f
+            )
+        )
 
         if (!settled && !expired) {
             container.addView(btn("📤 شارك الكود مع أصحابك", 0xFF25D366) {
                 val i = Intent(Intent.ACTION_SEND)
                 i.type = "text/plain"
-                i.putExtra(Intent.EXTRA_TEXT,
-                    "تحداك $owner في تطبيق أولى بكالوريا ⚔️\nادخل بكود الغرفة: $code\nمن: اتحدي أصحابك")
+                i.putExtra(
+                    Intent.EXTRA_TEXT,
+                    "تحداك $owner في تطبيق تعليمنا ⚔️\nادخل بكود الغرفة: $code\nمن: تحدي الأصحاب"
+                )
                 startActivity(Intent.createChooser(i, "مشاركة الكود"))
             })
         }
 
         when {
             qCount == 0 -> container.addView(
-                tv("هذه غرفة قديمة بدون أسئلة. أنشئ غرفة جديدة.", 14f))
-            mine != null -> {
+                tv("هذه غرفة قديمة بدون أسئلة. أنشئ غرفة جديدة.", 14f)
+            )
+
+            mine != null && mine.getBoolean("finished") == true -> {
                 val s = (mine.getLong("score") ?: 0L)
                 val t = (mine.getLong("total") ?: qCount.toLong())
-                container.addView(tv(
-                    if (mine.getBoolean("finished") == true) "✅ حللتَ التحدي: $s من $t"
-                    else "⌛ بدأتَ الحل ولم تُكمل (انتهت محاولتك)", 16f, true))
+                container.addView(tv("✅ حللتَ التحدي: $s من $t", 16f, true))
             }
+
             settled || expired -> container.addView(tv("انتهى هذا التحدي، لا يمكن الحل الآن.", 14f))
+
             else -> container.addView(btn("▶️ ابدأ الحل", 0xFFE65100) {
-                val i = Intent(this, InterstitialActivity::class.java)
-                i.putExtra("TARGET_CLASS", RoomPlayActivity::class.java.name)
-                i.putExtra("code", code)
+                val target = if ((d.getString("gameType") ?: "speed_60") == "genius") {
+                    GeniusPlayActivity::class.java.name
+                } else {
+                    RoomPlayActivity::class.java.name
+                }
+                val i = Intent(this, InterstitialActivity::class.java).apply {
+                    putExtra("TARGET_CLASS", target)
+                    putExtra("code", code)
+                }
                 startActivity(i)
             })
         }
@@ -168,32 +183,23 @@ class RoomLobbyActivity : AppCompatActivity() {
         container.addView(btn("🔄 تحديث", 0xFF546E7A) { load() })
 
         container.addView(tv("اللاعبون (${players.size} من $max)", 18f, true))
-        val sorted = rows.sortedWith(compareBy<Pair<String, String>>(
-            { if (byId[it.first]?.getBoolean("finished") == true) 0 else 1 },
-            { -(byId[it.first]?.getLong("score") ?: 0L) },
-            { byId[it.first]?.getLong("timeMs") ?: Long.MAX_VALUE }
-        ))
+        val sorted = rows.sortedWith(
+            compareBy<Pair<String, String>>(
+                { if (byId[it.first]?.getBoolean("finished") == true) 0 else 1 },
+                { -(byId[it.first]?.getLong("score") ?: 0L) },
+                { byId[it.first]?.getLong("timeMs") ?: Long.MAX_VALUE }
+            )
+        )
         sorted.forEachIndexed { idx, (id, name) ->
             val r = byId[id]
             val line = when {
                 r == null -> "⏳ لم يحل بعد"
-                r.getBoolean("finished") != true -> "⌛ لم يُكمل"
+                r.getBoolean("finished") != true -> "⌛ يلعب الآن · صح: ${r.getLong("score") ?: 0}"
                 else -> "✅ ${r.getLong("score") ?: 0} من ${r.getLong("total") ?: qCount}" +
-                        " · ${(r.getLong("timeMs") ?: 0L) / 1000} ث"
+                    " · ${(r.getLong("timeMs") ?: 0L) / 1000} ث"
             }
             container.addView(tv("${idx + 1}. $name #$id\n     $line", 15f))
         }
-        val target = if ((d.getString("gameType") ?: "speed_60") == "genius") {
-    GeniusPlayActivity::class.java.name
-} else {
-    RoomPlayActivity::class.java.name
-}
-val i = Intent(this, InterstitialActivity::class.java).apply {
-    putExtra("TARGET_CLASS", target)
-    putExtra("code", code)
-}
-startActivity(i)
-
 
         // ---------- الرسائل الجاهزة ----------
         container.addView(tv("💬 الرسائل", 18f, true))
@@ -231,7 +237,11 @@ startActivity(i)
             }
         }
 
-        container.addView(tv(
-            "تُحسم النتيجة عندما يخلص الجميع أو بعد انتهاء الـ 24 ساعة. الصفحة تتحدّث كل 15 ثانية.", 12f))
+        container.addView(
+            tv(
+                "تُحسم النتيجة عندما يخلص الجميع أو بعد انتهاء الـ 24 ساعة. الصفحة تتحدّث كل 15 ثانية.",
+                12f
+            )
+        )
     }
 }
