@@ -211,6 +211,112 @@ class ChallengeHomeActivity : AppCompatActivity() {
             .setNegativeButton("إلغاء", null)
             .show()
     }
+        private fun showGamePickerDialog() {
+        val games = arrayOf(
+            "⏱️ تحدي الـ 60 ثانية",
+            "🧠 العباقرة (زر الباز - 3 ثواني)"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("اختر لعبة التحدي")
+            .setItems(games) { _, which ->
+                val gameType = if (which == 0) "speed_60" else "genius"
+                showRoomSetupDialog(gameType)
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun showRoomSetupDialog(gameType: String) {
+        val subjects = if (Grade.isPrep3(this)) {
+            val bankSubjects = QBankStore.groupedBySubject(this).keys.toList()
+            if (bankSubjects.isNotEmpty()) bankSubjects + "عشوائي"
+            else listOf("اللغة العربية", "اللغة الإنجليزية", "الرياضيات", "العلوم", "الدراسات الاجتماعية", "عشوائي")
+        } else {
+            ChallengeManager.FIRST_SEC_SUBJECTS
+        }
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(8))
+        }
+
+        val gameTitle = if (gameType == "genius") "اللعبة: العباقرة 🧠 (3 ثواني بعد الباز)" else "اللعبة: تحدي الـ 60 ثانية ⏱️"
+        box.addView(tv(gameTitle, 15f, true))
+        box.addView(tv("اختر المادة:", 14f, true))
+
+        val spinner = Spinner(this)
+        spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, subjects)
+        box.addView(spinner)
+
+        val tvCountLabel = tv("عدد الأسئلة: 1", 15f, true)
+        box.addView(tvCountLabel)
+
+        val seekCount = SeekBar(this).apply {
+            min = 1
+            max = 1
+            progress = 1
+        }
+        box.addView(seekCount)
+
+        fun refreshCountRange(subj: String) {
+            val avail = ChallengeManager.availableBankCount(this, subj)
+            if (avail <= 0) {
+                tvCountLabel.text = "لا توجد أسئلة في بنك الأسئلة لهذه المادة حالياً"
+                seekCount.max = 1
+                seekCount.progress = 1
+                seekCount.isEnabled = false
+            } else {
+                seekCount.isEnabled = true
+                seekCount.max = avail
+                val next = seekCount.progress.coerceIn(1, avail)
+                seekCount.progress = next
+                tvCountLabel.text = "عدد الأسئلة: $next (المتاح في البنك: $avail)"
+            }
+        }
+
+        refreshCountRange(subjects.first())
+
+        spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, pos: Int, id: Long) {
+                refreshCountRange(subjects[pos])
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
+
+        seekCount.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val subj = subjects[spinner.selectedItemPosition]
+                val avail = ChallengeManager.availableBankCount(this@ChallengeHomeActivity, subj)
+                val valCount = progress.coerceAtLeast(1)
+                tvCountLabel.text = "عدد الأسئلة: $valCount (المتاح في البنك: $avail)"
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        AlertDialog.Builder(this)
+            .setTitle("⚙️ إعدادات الغرفة")
+            .setView(box)
+            .setPositiveButton("إنشاء الغرفة") { _, _ ->
+                if (creating) return@setPositiveButton
+                val subj = subjects[spinner.selectedItemPosition]
+                val count = seekCount.progress.coerceAtLeast(1)
+                creating = true
+                val onCreated: (String?, String?) -> Unit = { code, err ->
+                    creating = false
+                    if (code != null) openRoom(code)
+                    else Toast.makeText(this, err ?: "تعذّر إنشاء الغرفة", Toast.LENGTH_LONG).show()
+                }
+                if (gameType == "genius") {
+                    ChallengeManager.createGeniusRoom(this, studentId, studentName, subj, count, onCreated)
+                } else {
+                    ChallengeManager.createSpeed60Room(this, studentId, studentName, subj, count, onCreated)
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+    
 
     private fun openRoom(code: String) {
         val i = Intent(this, RoomLobbyActivity::class.java)
