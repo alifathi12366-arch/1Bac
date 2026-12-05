@@ -79,7 +79,7 @@ class AiTeacherActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun buildUi() {
         val scroll = ScrollView(this).apply {
             setBackgroundColor(Color.parseColor("#F4F6FB"))
-            fillViewport = true
+            isFillViewport = true
         }
 
         val root = LinearLayout(this).apply {
