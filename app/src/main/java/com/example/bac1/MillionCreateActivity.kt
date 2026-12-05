@@ -1,31 +1,60 @@
 package com.example.bac1
 
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
 import android.text.InputType
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.google.firebase.firestore.FirebaseFirestore
+import org.json.JSONArray
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.NumberFormat
 import java.util.Locale
 import java.util.UUID
 
 class MillionCreateActivity : AppCompatActivity() {
 
+    private data class MillionDraft(
+        val text: String,
+        val options: List<String>,
+        val correctIndex: Int
+    )
+
     private val fields = mutableListOf<List<EditText>>()
     private val rgs = mutableListOf<RadioGroup>()
     private lateinit var questionsBox: LinearLayout
+    private lateinit var etCount: EditText
+    private lateinit var etTitle: EditText
 
     private val full = listOf(
         100L, 200L, 300L, 500L, 1000L, 2000L, 4000L, 8000L,
         16000L, 32000L, 64000L, 125000L, 250000L, 500000L, 1000000L
     )
+
+    private val pdfPicker = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) importQuestionsFromPdf(uri)
+    }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -78,6 +107,196 @@ class MillionCreateActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyImportedQuestions(drafts: List<MillionDraft>, noAnswerCount: Int = 0) {
+        val valid = drafts
+            .filter { it.text.isNotBlank() && it.options.count { opt -> opt.isNotBlank() } >= 2 }
+            .take(15)
+
+        if (valid.size < 3) {
+            Toast.makeText(this, "محتاج 3 أسئلة مكتملة على الأقل (لقينا ${valid.size})", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        etCount.setText(valid.size.toString())
+        buildQuestions(valid.size)
+        valid.forEachIndexed { i, d ->
+            fields[i][0].setText(d.text.trim())
+            for (k in 0 until 4) {
+                fields[i][k + 1].setText(d.options.getOrElse(k) { "" }.trim())
+            }
+            rgs[i].clearCheck()
+            if (d.correctIndex in 0 until rgs[i].childCount) {
+                (rgs[i].getChildAt(d.correctIndex) as RadioButton).isChecked = true
+            }
+        }
+
+        val msg = if (noAnswerCount > 0) {
+            "تم تحميل ${valid.size} سؤال ✅ (⚠️ $noAnswerCount محتاجين تحدد إجابتهم)"
+        } else {
+            "تم تحميل ${valid.size} سؤال ✅ راجعهم ثم اضغط حفظ"
+        }
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+    }
+
+    private fun pasteQuestionsDialog() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), 0)
+        }
+        val ex = TextView(this).apply {
+            text = "الشكل المقبول:\n1) عاصمة مصر؟\nأ) القاهرة\nب) أسوان\nج) الأقصر\nد) طنطا\nالإجابة: أ"
+            textSize = 12f
+            setTextColor(0xFF6B7280.toInt())
+        }
+        val et = EditText(this).apply {
+            hint = "ألصق الأسئلة هنا..."
+            minLines = 8
+            gravity = Gravity.TOP or Gravity.START
+            setTextColor(0xFF000000.toInt())
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        box.addView(ex)
+        box.addView(et)
+
+        AlertDialog.Builder(this)
+            .setTitle("📋 لصق أسئلة التحدي")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("إضافة") { _, _ ->
+                val parsed = HomeworkUtil.parsePasted(et.text.toString())
+                if (parsed.list.isEmpty()) {
+                    Toast.makeText(this, "ما قدرتش أفهم أي سؤال، راجع الشكل المقبول", Toast.LENGTH_LONG).show()
+                } else {
+                    val drafts = parsed.list.map { q ->
+                        MillionDraft(
+                            text = q.text,
+                            options = q.options,
+                            correctIndex = q.correct
+                        )
+                    }
+                    val noAns = parsed.list.count { it.correct !in 0..3 }
+                    applyImportedQuestions(drafts, noAns)
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun importQuestionsFromPdf(uri: Uri) {
+        val apiKey = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
+            .getString("gemini_api_key", "")?.trim().orEmpty()
+        if (apiKey.isEmpty()) {
+            Toast.makeText(this, "أضف مفتاح gemini_api_key في إعدادات التطبيق أولاً", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        Toast.makeText(this, "⏳ جاري قراءة ملف PDF واستخراج الأسئلة...", Toast.LENGTH_SHORT).show()
+
+        Thread {
+            var pfd: ParcelFileDescriptor? = null
+            var renderer: PdfRenderer? = null
+            var tempFile: File? = null
+            try {
+                tempFile = File(cacheDir, "import_million_${System.currentTimeMillis()}.pdf")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(tempFile).use { out -> input.copyTo(out) }
+                } ?: throw IllegalStateException("تعذّر فتح ملف PDF")
+
+                pfd = ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                renderer = PdfRenderer(pfd)
+                val pageCount = renderer.pageCount.coerceAtMost(4)
+                if (pageCount == 0) throw IllegalStateException("ملف PDF فارغ")
+
+                val imagesBase64 = mutableListOf<String>()
+                for (i in 0 until pageCount) {
+                    val page = renderer.openPage(i)
+                    val bmp = Bitmap.createBitmap(page.width * 2, page.height * 2, Bitmap.Config.ARGB_8888)
+                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    page.close()
+
+                    val stream = ByteArrayOutputStream()
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 80, stream)
+                    bmp.recycle()
+                    imagesBase64.add(android.util.Base64.encodeToString(stream.toByteArray(), android.util.Base64.NO_WRAP))
+                }
+
+                val topic = etTitle.text.toString().trim()
+                val prompt = """
+                    استخرج من صفحات ملف الـ PDF المرفقة من 3 إلى 15 سؤال اختيار من متعدد (4 اختيارات لكل سؤال) ومرتبة من الأسهل للأصعب${if (topic.isNotEmpty()) " حول ($topic)" else ""}.
+                    أعد النتيجة بصيغة JSON فقط بدون أي نص إضافي أو علامات ``` بالشكل التالي:
+                    [
+                      {
+                        "text": "نص السؤال",
+                        "options": ["اختيار 1", "اختيار 2", "اختيار 3", "اختيار 4"],
+                        "correctIndex": 0
+                      }
+                    ]
+                """.trimIndent()
+
+                val partsArr = org.json.JSONArray().apply {
+                    put(org.json.JSONObject().put("text", prompt))
+                    imagesBase64.forEach { b64 ->
+                        put(
+                            org.json.JSONObject().put(
+                                "inline_data",
+                                org.json.JSONObject()
+                                    .put("mime_type", "image/jpeg")
+                                    .put("data", b64)
+                            )
+                        )
+                    }
+                }
+
+                val body = org.json.JSONObject().apply {
+                    put("contents", org.json.JSONArray().put(org.json.JSONObject().put("parts", partsArr)))
+                }.toString()
+
+                val url = URL("[https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey](https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey)")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    doOutput = true
+                    connectTimeout = 25000
+                    readTimeout = 30000
+                }
+                OutputStreamWriter(conn.outputStream, "UTF-8").use { it.write(body) }
+                if (conn.responseCode !in 200..299) {
+                    throw IllegalStateException("خطأ من خدمة الذكاء الاصطناعي (${conn.responseCode})")
+                }
+
+                val rawResp = conn.inputStream.bufferedReader().use { it.readText() }
+                val textOut = org.json.JSONObject(rawResp)
+                    .optJSONArray("candidates")?.optJSONObject(0)
+                    ?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)
+                    ?.optString("text").orEmpty()
+                    .replace("```json", "").replace("```", "").trim()
+
+                val arr = JSONArray(textOut)
+                val drafts = mutableListOf<MillionDraft>()
+                var noAns = 0
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val qText = obj.optString("text").trim()
+                    val optsJson = obj.optJSONArray("options") ?: continue
+                    val opts = (0 until 4).map { idx -> optsJson.optString(idx).trim() }
+                    if (qText.isEmpty() || opts.count { it.isNotBlank() } < 2) continue
+                    val rawIdx = if (obj.has("correctIndex") && !obj.isNull("correctIndex")) obj.optInt("correctIndex", -1) else -1
+                    if (rawIdx !in 0..3) noAns++
+                    drafts.add(MillionDraft(qText, opts, rawIdx))
+                }
+
+                runOnUiThread { applyImportedQuestions(drafts, noAns) }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "تعذّر استخراج الأسئلة من PDF: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                try { renderer?.close() } catch (_: Exception) {}
+                try { pfd?.close() } catch (_: Exception) {}
+                try { tempFile?.delete() } catch (_: Exception) {}
+            }
+        }.start()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_admin_questions)
@@ -88,8 +307,30 @@ class MillionCreateActivity : AppCompatActivity() {
         container.addView(label("رتّب الأسئلة من الأسهل للأصعب، وسلم الجوائز بيتحسب لوحده (آخر سؤال = 1,000,000 نقطة).", 13f))
 
         container.addView(label("عنوان اللعبة"))
-        val etTitle = edit("مثال: تحدي الوحدة الأولى")
+        etTitle = edit("مثال: تحدي الوحدة الأولى")
         container.addView(etTitle)
+
+        val importRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(10), 0, dp(4))
+        }
+        val btnPdf = Button(this).apply {
+            text = "📄 استيراد من PDF"
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(4)
+            }
+            setOnClickListener { pdfPicker.launch(arrayOf("application/pdf")) }
+        }
+        val btnPaste = Button(this).apply {
+            text = "📋 لصق أسئلة"
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(4)
+            }
+            setOnClickListener { pasteQuestionsDialog() }
+        }
+        importRow.addView(btnPdf)
+        importRow.addView(btnPaste)
+        container.addView(importRow)
 
         container.addView(label("وقت كل سؤال بالثواني (من 10 إلى 120)"))
         val etSeconds = edit("30")
@@ -100,7 +341,7 @@ class MillionCreateActivity : AppCompatActivity() {
         container.addView(label("عدد الأسئلة (من 3 إلى 15)"))
         val countRow = LinearLayout(this)
         countRow.orientation = LinearLayout.HORIZONTAL
-        val etCount = edit("10")
+        etCount = edit("10")
         etCount.inputType = InputType.TYPE_CLASS_NUMBER
         etCount.setText("10")
         etCount.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
