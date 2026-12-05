@@ -1,23 +1,49 @@
 package com.example.bac1
 
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
 import android.text.InputFilter
+import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.google.firebase.firestore.FirebaseFirestore
+import org.json.JSONArray
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.UUID
 
 class MatchCreateActivity : AppCompatActivity() {
+
+    private data class PairDraft(val a: String, val b: String)
 
     private val aFields = mutableListOf<EditText>()
     private val bFields = mutableListOf<EditText>()
     private lateinit var pairsBox: LinearLayout
     private lateinit var etLabelA: EditText
     private lateinit var etLabelB: EditText
+    private lateinit var etCount: EditText
+
+    private val pdfPicker = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) importPairsFromPdf(uri)
+    }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -57,6 +83,172 @@ class MatchCreateActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyImportedPairs(drafts: List<PairDraft>) {
+        val valid = drafts
+            .map { PairDraft(it.a.trim().take(80), it.b.trim().take(80)) }
+            .filter { it.a.isNotEmpty() && it.b.isNotEmpty() }
+            .distinctBy { it.a.lowercase() }
+            .take(12)
+
+        if (valid.size < 3) {
+            Toast.makeText(this, "محتاج 3 أزواج صحيحة على الأقل (لقينا ${valid.size})", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        etCount.setText(valid.size.toString())
+        buildPairs(valid.size)
+        valid.forEachIndexed { idx, p ->
+            aFields[idx].setText(p.a)
+            bFields[idx].setText(p.b)
+        }
+        Toast.makeText(this, "تم تحميل ${valid.size} أزواج — راجعهم ثم اضغط حفظ ✅", Toast.LENGTH_LONG).show()
+    }
+
+    private fun pastePairsDialog() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), 0)
+        }
+        val guide = TextView(this).apply {
+            text = "اكتب كل زوج في سطر مفصول بـ ( - ) أو ( = ) أو ( : ) أو ( | ):\nمثال:\nالقاهرة - مصر\nالرياض - السعودية\nباريس - فرنسا"
+            textSize = 12f
+            setTextColor(0xFF6B7280.toInt())
+        }
+        val et = EditText(this).apply {
+            hint = "ألصق الأزواج هنا..."
+            minLines = 7
+            gravity = Gravity.TOP or Gravity.START
+            setTextColor(0xFF000000.toInt())
+        }
+        box.addView(guide)
+        box.addView(et)
+
+        AlertDialog.Builder(this)
+            .setTitle("📋 لصق أزواج التوصيل")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("إضافة") { _, _ ->
+                val seps = listOf(" - ", " – ", " — ", " = ", " : ", " | ", "-", "=")
+                val parsed = et.text.toString().lines().mapNotNull { rawLine ->
+                    val line = rawLine.trim().removePrefix("•").removePrefix("-").trim()
+                    if (line.isEmpty()) return@mapNotNull null
+                    val sep = seps.firstOrNull { line.contains(it) } ?: return@mapNotNull null
+                    val parts = line.split(sep, limit = 2)
+                    val a = parts.getOrElse(0) { "" }.trim()
+                    val b = parts.getOrElse(1) { "" }.trim()
+                    if (a.isNotEmpty() && b.isNotEmpty()) PairDraft(a, b) else null
+                }
+                applyImportedPairs(parsed)
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun importPairsFromPdf(uri: Uri) {
+        val apiKey = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
+            .getString("gemini_api_key", "")?.trim().orEmpty()
+        if (apiKey.isEmpty()) {
+            Toast.makeText(this, "أضف مفتاح gemini_api_key في إعدادات التطبيق أولاً", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        Toast.makeText(this, "⏳ جاري قراءة ملف PDF واستخراج الأزواج...", Toast.LENGTH_SHORT).show()
+
+        Thread {
+            var pfd: ParcelFileDescriptor? = null
+            var renderer: PdfRenderer? = null
+            var tempFile: File? = null
+            try {
+                tempFile = File(cacheDir, "import_match_${System.currentTimeMillis()}.pdf")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(tempFile).use { out -> input.copyTo(out) }
+                } ?: throw IllegalStateException("تعذّر فتح ملف PDF")
+
+                pfd = ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                renderer = PdfRenderer(pfd)
+                val pageCount = renderer.pageCount.coerceAtMost(3)
+                if (pageCount == 0) throw IllegalStateException("ملف PDF فارغ")
+
+                val imagesBase64 = mutableListOf<String>()
+                for (i in 0 until pageCount) {
+                    val page = renderer.openPage(i)
+                    val bmp = Bitmap.createBitmap(page.width * 2, page.height * 2, Bitmap.Config.ARGB_8888)
+                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    page.close()
+
+                    val stream = ByteArrayOutputStream()
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 80, stream)
+                    bmp.recycle()
+                    imagesBase64.add(android.util.Base64.encodeToString(stream.toByteArray(), android.util.Base64.NO_WRAP))
+                }
+
+                val labelA = etLabelA.text.toString().trim().ifEmpty { "العنصر الأول" }
+                val labelB = etLabelB.text.toString().trim().ifEmpty { "العنصر المقابل" }
+                val prompt = """
+                    استخرج من صفحات ملف الـ PDF المرفقة من 3 إلى 12 زوجاً مناسباً للعبة توصيل ($labelA مقابل $labelB).
+                    أعد النتيجة بصيغة JSON فقط بدون أي نص إضافي أو علامات ``` بالشكل التالي:
+                    [{"a": "العنصر الأول", "b": "العنصر المقابل"}]
+                """.trimIndent()
+
+                val partsArr = org.json.JSONArray().apply {
+                    put(org.json.JSONObject().put("text", prompt))
+                    imagesBase64.forEach { b64 ->
+                        put(
+                            org.json.JSONObject().put(
+                                "inline_data",
+                                org.json.JSONObject()
+                                    .put("mime_type", "image/jpeg")
+                                    .put("data", b64)
+                            )
+                        )
+                    }
+                }
+
+                val body = org.json.JSONObject().apply {
+                    put("contents", org.json.JSONArray().put(org.json.JSONObject().put("parts", partsArr)))
+                }.toString()
+
+                val url = URL("[https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey](https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey)")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    doOutput = true
+                    connectTimeout = 25000
+                    readTimeout = 30000
+                }
+                OutputStreamWriter(conn.outputStream, "UTF-8").use { it.write(body) }
+                if (conn.responseCode !in 200..299) {
+                    throw IllegalStateException("خطأ من خدمة الذكاء الاصطناعي (${conn.responseCode})")
+                }
+
+                val rawResp = conn.inputStream.bufferedReader().use { it.readText() }
+                val textOut = org.json.JSONObject(rawResp)
+                    .optJSONArray("candidates")?.optJSONObject(0)
+                    ?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)
+                    ?.optString("text").orEmpty()
+                    .replace("```json", "").replace("```", "").trim()
+
+                val arr = JSONArray(textOut)
+                val drafts = mutableListOf<PairDraft>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val a = obj.optString("a").trim()
+                    val b = obj.optString("b").trim()
+                    if (a.isNotEmpty() && b.isNotEmpty()) drafts.add(PairDraft(a, b))
+                }
+
+                runOnUiThread { applyImportedPairs(drafts) }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "تعذّر استخراج الأزواج من PDF: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                try { renderer?.close() } catch (_: Exception) {}
+                try { pfd?.close() } catch (_: Exception) {}
+                try { tempFile?.delete() } catch (_: Exception) {}
+            }
+        }.start()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_admin_questions)
@@ -83,10 +275,32 @@ class MatchCreateActivity : AppCompatActivity() {
         etLabelB = edit("مثال: التاريخ")
         container.addView(etLabelB)
 
+        val importRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(10), 0, dp(4))
+        }
+        val btnPdf = Button(this).apply {
+            text = "📄 استيراد من PDF"
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(4)
+            }
+            setOnClickListener { pdfPicker.launch(arrayOf("application/pdf")) }
+        }
+        val btnPaste = Button(this).apply {
+            text = "📋 لصق أزواج"
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(4)
+            }
+            setOnClickListener { pastePairsDialog() }
+        }
+        importRow.addView(btnPdf)
+        importRow.addView(btnPaste)
+        container.addView(importRow)
+
         container.addView(label("عدد الأزواج (من 3 إلى 12)"))
         val countRow = LinearLayout(this)
         countRow.orientation = LinearLayout.HORIZONTAL
-        val etCount = EditText(this)
+        etCount = EditText(this)
         etCount.setTextColor(0xFF000000.toInt())
         etCount.inputType = android.text.InputType.TYPE_CLASS_NUMBER
         etCount.setText("6")
