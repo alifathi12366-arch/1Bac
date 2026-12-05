@@ -6,11 +6,15 @@ import android.os.Bundle
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 
 class AccountActivity : AppCompatActivity() {
+
+    private var activeAssistantPerms: Set<String>? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_account)
@@ -24,6 +28,10 @@ class AccountActivity : AppCompatActivity() {
         val pointsText = findViewById<TextView>(R.id.pointsText)
         val lastLoginText = findViewById<TextView>(R.id.lastLoginText)
         val facebookButton = findViewById<Button>(R.id.facebookButton)
+        val inviteBtn = findViewById<Button>(R.id.leaderboardButton)
+
+        // إزالة دعوة الأصدقاء بالكامل
+        inviteBtn.visibility = View.GONE
 
         var studentId = prefs.getString("student_id", "") ?: ""
         if (studentId.isEmpty()) {
@@ -64,7 +72,7 @@ class AccountActivity : AppCompatActivity() {
             }
         }
 
-        // ضغطة طويلة مخفية للأدمن (لكودك فقط + رقم سري)
+        // ضغطة طويلة مخفية للأدمن (لكودك الأساسي + رقم سري، أو دخول مساعد مسجل بالاسم والكود)
         welcomeText.setOnLongClickListener {
             if (studentId == "1089") {
                 val pinInput = EditText(this)
@@ -75,11 +83,14 @@ class AccountActivity : AppCompatActivity() {
                     .setView(pinInput)
                     .setPositiveButton("دخول") { _, _ ->
                         if (pinInput.text.toString() == "7391") {
-                            showAdminStagePicker()
+                            activeAssistantPerms = null
+                            showAdminStagePicker(isOwner = true)
                         }
                     }
                     .setNegativeButton("إلغاء", null)
                     .show()
+            } else {
+                showAssistantLoginDialog()
             }
             true
         }
@@ -88,120 +99,195 @@ class AccountActivity : AppCompatActivity() {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.facebook.com/share/1F8T5LvFYz/"))
             startActivity(intent)
         }
-
-        // 🎁 زرار دعوة الأصدقاء (يُخفى لطلاب الصف الثالث الإعدادي)
-        val inviteBtn = findViewById<Button>(R.id.leaderboardButton)
-        if (isPrep3) {
-            inviteBtn.visibility = View.GONE
-        } else {
-            inviteBtn.text = "🎁 دعوة الأصدقاء (اكسب نقاط)"
-            inviteBtn.visibility = View.VISIBLE
-            inviteBtn.setOnClickListener {
-                val invitedCount = prefs.getInt("invited_friends_count", 0)
-                val message = "ادع أصدقاءك لتحميل تطبيق 1Bac واكسب نقطة في المسابقة الأسبوعية لكل صديق!\n\n" +
-                    "كود الدعوة الخاص بك: $studentId\n" +
-                    "أصدقاؤك الذين انضموا: $invitedCount من 5\n\n" +
-                    "اطلب من صديقك إدخال هذا الكود عند تسجيله لأول مرة في التطبيق."
-
-                android.app.AlertDialog.Builder(this)
-                    .setTitle("دعوة الأصدقاء 🤝")
-                    .setMessage(message)
-                    .setPositiveButton("نسخ الكود") { _, _ ->
-                        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        val clip = android.content.ClipData.newPlainText("Student Code", studentId)
-                        clipboard.setPrimaryClip(clip)
-                        Toast.makeText(this, "تم نسخ الكود بنجاح! ابعته لأصحابك 🚀", Toast.LENGTH_SHORT).show()
-                    }
-                    .setNegativeButton("إغلاق", null)
-                    .show()
-            }
-        }
     }
 
-    private fun showAdminStagePicker() {
-        val stages = arrayOf("📚 أولى ثانوي", "🎓 تالتة إعدادي")
+    private fun showAssistantLoginDialog() {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = (16 * resources.displayMetrics.density).toInt()
+            setPadding(p, p / 2, p, p / 2)
+        }
+        val etName = EditText(this).apply { hint = "اسم المساعد" }
+        val etCode = EditText(this).apply {
+            hint = "كود المساعد"
+            inputType = android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+        }
+        box.addView(etName)
+        box.addView(etCode)
+
         android.app.AlertDialog.Builder(this)
-            .setTitle("لوحة الأدمن — اختر المرحلة")
-            .setItems(stages) { _, which ->
+            .setTitle("دخول مساعد الأدمن")
+            .setView(box)
+            .setPositiveButton("دخول") { _, _ ->
+                AdminAssistantManager.signInAssistant(
+                    this,
+                    etName.text.toString(),
+                    etCode.text.toString()
+                ) { ok, msg, acc ->
+                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                    if (ok && acc != null) {
+                        AdminAssistantManager.refreshCurrentSession(this) { allowed, perms ->
+                            if (!allowed) {
+                                Toast.makeText(this, "تم إخراجك من صفحة الأدمن", Toast.LENGTH_SHORT).show()
+                                return@refreshCurrentSession
+                            }
+                            activeAssistantPerms = perms
+                            showAdminStagePicker(isOwner = false)
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun hasPerm(isOwner: Boolean, perm: String): Boolean {
+        if (isOwner) return true
+        return activeAssistantPerms?.contains(perm) == true
+    }
+
+    private fun showAdminStagePicker(isOwner: Boolean) {
+        val options = mutableListOf(
+            "📚 أولى ثانوي",
+            "🎓 تالتة إعدادي"
+        )
+        if (isOwner) {
+            options.add("👥 إدارة المساعدين")
+        }
+
+        android.app.AlertDialog.Builder(this)
+            .setTitle(if (isOwner) "لوحة الأدمن — اختر المرحلة" else "لوحة المساعد — اختر المرحلة")
+            .setItems(options.toTypedArray()) { _, which ->
                 when (which) {
-                    0 -> showFirstSecAdminMenu()
-                    1 -> showPrep3AdminMenu()
+                    0 -> showFirstSecAdminMenu(isOwner)
+                    1 -> showPrep3AdminMenu(isOwner)
+                    2 -> if (isOwner) AdminAssistantsDialog.showManageAssistantsDialog(this)
                 }
             }
             .setNegativeButton("إغلاق", null)
             .show()
     }
 
-    private fun showFirstSecAdminMenu() {
-        val items = arrayOf(
-            "➕ أسئلة اليوم",
-            "⚔️ أسئلة تحدي الأصحاب",
-            "📢 التقييمات الأسبوعية",
-            "💡 الاقتراحات",
-            "🆔 معرّف حسابي (للقواعد)",
-            "🧹 تنضيف أرقام الطلاب القديمة",
-            "📚 إدارة قاموس 1Bac"
-        )
+    private fun showFirstSecAdminMenu(isOwner: Boolean) {
+        val actions = mutableListOf<Pair<String, () -> Unit>>()
+
+        if (hasPerm(isOwner, AdminAssistantManager.PERM_QBANK)) {
+            actions.add("➕ أسئلة اليوم" to {
+                startActivity(
+                    Intent(this, AdminQuestionsActivity::class.java)
+                        .putExtra("collection", "dailyChallenges")
+                )
+            })
+            actions.add("⚔️ أسئلة تحدي الأصحاب" to {
+                startActivity(
+                    Intent(this, AdminQuestionsActivity::class.java)
+                        .putExtra("collection", "friendChallenges")
+                )
+            })
+        }
+
+        if (hasPerm(isOwner, AdminAssistantManager.PERM_LOGS)) {
+            actions.add("📢 التقييمات الأسبوعية" to {
+                startActivity(
+                    Intent(this, AdminWeeklyActivity::class.java)
+                        .putExtra("collection", "weeklyUpdates")
+                )
+            })
+            actions.add("💡 الاقتراحات" to {
+                startActivity(
+                    Intent(this, AdminSuggestionsActivity::class.java)
+                )
+            })
+        }
+
+        if (isOwner) {
+            actions.add("🆔 معرّف حسابي (للقواعد)" to { showMyUid() })
+            actions.add("🧹 تنضيف أرقام الطلاب القديمة" to { cleanOldPhones() })
+            actions.add("📚 إدارة قاموس 1Bac" to {
+                startActivity(Intent(this, DictionaryAdminActivity::class.java))
+            })
+            actions.add("👥 إدارة المساعدين" to {
+                AdminAssistantsDialog.showManageAssistantsDialog(this)
+            })
+        }
+
+        if (actions.isEmpty()) {
+            Toast.makeText(this, "لا توجد صلاحيات مفعّلة لك في هذه المرحلة", Toast.LENGTH_SHORT).show()
+            return
+        }
+
         android.app.AlertDialog.Builder(this)
             .setTitle("لوحة الأدمن — أولى ثانوي")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> startActivity(
-                        Intent(this, AdminQuestionsActivity::class.java)
-                            .putExtra("collection", "dailyChallenges")
-                    )
-
-                    1 -> startActivity(
-                        Intent(this, AdminQuestionsActivity::class.java)
-                            .putExtra("collection", "friendChallenges")
-                    )
-
-                    2 -> startActivity(
-                        Intent(this, AdminWeeklyActivity::class.java)
-                            .putExtra("collection", "weeklyUpdates")
-                    )
-
-                    3 -> startActivity(
-                        Intent(this, AdminSuggestionsActivity::class.java)
-                    )
-
-                    4 -> showMyUid()
-
-                    5 -> cleanOldPhones()
-
-                    6 -> startActivity(
-                        Intent(this, DictionaryAdminActivity::class.java)
-                    )
+            .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
+                if (isOwner) {
+                    actions[which].second.invoke()
+                } else {
+                    AdminAssistantManager.refreshCurrentSession(this) { allowed, perms ->
+                        if (!allowed) {
+                            Toast.makeText(this, "تم إخراجك من صفحة الأدمن", Toast.LENGTH_SHORT).show()
+                            return@refreshCurrentSession
+                        }
+                        activeAssistantPerms = perms
+                        actions[which].second.invoke()
+                    }
                 }
             }
             .show()
     }
 
-    private fun showPrep3AdminMenu() {
-        val items = arrayOf(
-            "🤖 تحدي اليوم (توليد AI ومراجعة)",
-            "⚔️ أسئلة تحدي الأصحاب",
-            "📝 إضافة المراجعات"
-        )
+    private fun showPrep3AdminMenu(isOwner: Boolean) {
+        val actions = mutableListOf<Pair<String, () -> Unit>>()
+
+        if (hasPerm(isOwner, AdminAssistantManager.PERM_QBANK)) {
+            actions.add("🤖 تحدي اليوم (توليد AI ومراجعة)" to {
+                startActivity(
+                    Intent(this, AdminQuestionsActivity::class.java)
+                        .putExtra("collection", "dailyChallenges_prep3")
+                )
+            })
+            actions.add("⚔️ أسئلة تحدي الأصحاب" to {
+                startActivity(
+                    Intent(this, AdminQuestionsActivity::class.java)
+                        .putExtra("collection", "friendChallenges_prep3")
+                )
+            })
+        }
+
+        if (hasPerm(isOwner, AdminAssistantManager.PERM_LOGS)) {
+            actions.add("📝 إضافة المراجعات" to {
+                startActivity(
+                    Intent(this, AdminWeeklyActivity::class.java)
+                        .putExtra("collection", "weeklyUpdates_prep3")
+                        .putExtra("isReviews", true)
+                )
+            })
+        }
+
+        if (isOwner) {
+            actions.add("👥 إدارة المساعدين" to {
+                AdminAssistantsDialog.showManageAssistantsDialog(this)
+            })
+        }
+
+        if (actions.isEmpty()) {
+            Toast.makeText(this, "لا توجد صلاحيات مفعّلة لك في هذه المرحلة", Toast.LENGTH_SHORT).show()
+            return
+        }
+
         android.app.AlertDialog.Builder(this)
             .setTitle("لوحة الأدمن — تالتة إعدادي")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> startActivity(
-                        Intent(this, AdminQuestionsActivity::class.java)
-                            .putExtra("collection", "dailyChallenges_prep3")
-                    )
-
-                    1 -> startActivity(
-                        Intent(this, AdminQuestionsActivity::class.java)
-                            .putExtra("collection", "friendChallenges_prep3")
-                    )
-
-                    2 -> startActivity(
-                        Intent(this, AdminWeeklyActivity::class.java)
-                            .putExtra("collection", "weeklyUpdates_prep3")
-                            .putExtra("isReviews", true)
-                    )
+            .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
+                if (isOwner) {
+                    actions[which].second.invoke()
+                } else {
+                    AdminAssistantManager.refreshCurrentSession(this) { allowed, perms ->
+                        if (!allowed) {
+                            Toast.makeText(this, "تم إخراجك من صفحة الأدمن", Toast.LENGTH_SHORT).show()
+                            return@refreshCurrentSession
+                        }
+                        activeAssistantPerms = perms
+                        actions[which].second.invoke()
+                    }
                 }
             }
             .show()
