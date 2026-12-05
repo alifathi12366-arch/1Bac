@@ -30,7 +30,6 @@ class AccountActivity : AppCompatActivity() {
         val facebookButton = findViewById<Button>(R.id.facebookButton)
         val inviteBtn = findViewById<Button>(R.id.leaderboardButton)
 
-        // إزالة دعوة الأصدقاء بالكامل
         inviteBtn.visibility = View.GONE
 
         var studentId = prefs.getString("student_id", "") ?: ""
@@ -72,7 +71,6 @@ class AccountActivity : AppCompatActivity() {
             }
         }
 
-        // ضغطة طويلة مخفية للأدمن (لكودك الأساسي + رقم سري، أو دخول مساعد مسجل بالاسم والكود)
         welcomeText.setOnLongClickListener {
             if (studentId == "1089") {
                 val pinInput = EditText(this)
@@ -123,16 +121,16 @@ class AccountActivity : AppCompatActivity() {
                     this,
                     etName.text.toString(),
                     etCode.text.toString()
-                ) { ok, msg, acc ->
+                ) { ok: Boolean, msg: String, acc: AdminAssistantManager.AssistantAccount? ->
                     Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
                     if (ok && acc != null) {
-                        AdminAssistantManager.refreshCurrentSession(this) { allowed, perms ->
+                        AdminAssistantManager.refreshCurrentSession(this) { allowed: Boolean, perms: Set<String> ->
                             if (!allowed) {
                                 Toast.makeText(this, "تم إخراجك من صفحة الأدمن", Toast.LENGTH_SHORT).show()
-                                return@refreshCurrentSession
+                            } else {
+                                activeAssistantPerms = perms
+                                showAdminStagePicker(isOwner = false)
                             }
-                            activeAssistantPerms = perms
-                            showAdminStagePicker(isOwner = false)
                         }
                     }
                 }
@@ -203,7 +201,7 @@ class AccountActivity : AppCompatActivity() {
         if (isOwner) {
             actions.add("🆔 معرّف حسابي (للقواعد)" to { showMyUid() })
             actions.add("🧹 تنضيف أرقام الطلاب القديمة" to { cleanOldPhones() })
-            actions.add("📚 إدارة قاموس 1Bac" to {
+            actions.add("📚 إدارة قاموس تعليمنا" to {
                 startActivity(Intent(this, DictionaryAdminActivity::class.java))
             })
             actions.add("👥 إدارة المساعدين" to {
@@ -222,13 +220,13 @@ class AccountActivity : AppCompatActivity() {
                 if (isOwner) {
                     actions[which].second.invoke()
                 } else {
-                    AdminAssistantManager.refreshCurrentSession(this) { allowed, perms ->
+                    AdminAssistantManager.refreshCurrentSession(this) { allowed: Boolean, perms: Set<String> ->
                         if (!allowed) {
                             Toast.makeText(this, "تم إخراجك من صفحة الأدمن", Toast.LENGTH_SHORT).show()
-                            return@refreshCurrentSession
+                        } else {
+                            activeAssistantPerms = perms
+                            actions[which].second.invoke()
                         }
-                        activeAssistantPerms = perms
-                        actions[which].second.invoke()
                     }
                 }
             }
@@ -280,13 +278,13 @@ class AccountActivity : AppCompatActivity() {
                 if (isOwner) {
                     actions[which].second.invoke()
                 } else {
-                    AdminAssistantManager.refreshCurrentSession(this) { allowed, perms ->
+                    AdminAssistantManager.refreshCurrentSession(this) { allowed: Boolean, perms: Set<String> ->
                         if (!allowed) {
                             Toast.makeText(this, "تم إخراجك من صفحة الأدمن", Toast.LENGTH_SHORT).show()
-                            return@refreshCurrentSession
+                        } else {
+                            activeAssistantPerms = perms
+                            actions[which].second.invoke()
                         }
-                        activeAssistantPerms = perms
-                        actions[which].second.invoke()
                     }
                 }
             }
