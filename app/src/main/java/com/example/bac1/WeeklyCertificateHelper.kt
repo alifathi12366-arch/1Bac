@@ -38,7 +38,8 @@ import java.util.TimeZone
 object WeeklyCertificateHelper {
 
     private val cairoTz: TimeZone = TimeZone.getTimeZone("Africa/Cairo")
-    private const val RELEASE_HOUR_FRIDAY = 12 // تبدأ الظهور يوم الجمعة من الساعة 12 ظهراً
+    private const val RELEASE_HOUR_FRIDAY = 20 // تبدأ الظهور يوم الجمعة من الساعة 8 مساءً
+
 
     data class RankEntry(
         val studentId: String,
