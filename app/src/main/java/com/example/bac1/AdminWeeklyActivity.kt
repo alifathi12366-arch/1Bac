@@ -28,10 +28,11 @@ class AdminWeeklyActivity : AppCompatActivity() {
     private var editingId: String? = null
 
     private val isReviews by lazy { intent.getBooleanExtra("isReviews", false) }
-    private val targetCollection by lazy {
+        private val targetCollection by lazy {
         intent.getStringExtra("collection")
-            ?: if (isReviews) "weeklyUpdates_prep3" else "weeklyUpdates"
+            ?: if (isReviews) "prep3Reviews" else "weeklyUpdates"
     }
+
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
