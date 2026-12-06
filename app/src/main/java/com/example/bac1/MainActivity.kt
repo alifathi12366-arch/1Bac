@@ -612,9 +612,12 @@ private fun showTeacherBanners() {
         fmt.timeZone = java.util.TimeZone.getTimeZone("Africa/Cairo")
         val today = fmt.format(java.util.Date())
 
-        val db = com.google.firebase.firestore.FirebaseFirestore.getInstance()
-        val dailyCol = Grade.dailyChallengesCollection(this)
-        db.collection("dailyAttempts").document("${key}_$today").get()
+                val db = com.google.firebase.firestore.FirebaseFirestore.getInstance()
+        val isPrep3 = Grade.isPrep3(this)
+        val dailyCol = if (isPrep3) "dailyChallenges_prep3" else "dailyChallenges"
+        val attemptsCol = if (isPrep3) "dailyAttempts_prep3" else "dailyAttempts"
+
+        db.collection(attemptsCol).document("${key}_$today").get()
             .addOnSuccessListener { a ->
                 if (a.exists()) {
                     challengeDoneToday = true
@@ -631,6 +634,7 @@ private fun showTeacherBanners() {
                         }
                 }
             }
+            
         db.collection("dailyAttempts").whereEqualTo("studentKey", key)
             .aggregate(com.google.firebase.firestore.AggregateField.sum("score"))
             .get(com.google.firebase.firestore.AggregateSource.SERVER)
