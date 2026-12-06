@@ -17,7 +17,6 @@ class StudentRegisterActivity : AppCompatActivity() {
 
         val etName = findViewById<EditText>(R.id.etStudentName)
         val etPhone = findViewById<EditText>(R.id.etStudentPhone)
-        val etReferralCode = findViewById<EditText>(R.id.etReferralCode)
         val btnSubmit = findViewById<Button>(R.id.btnSubmitStudent)
         val tvContact = findViewById<TextView>(R.id.tvContactUs)
 
@@ -30,7 +29,6 @@ class StudentRegisterActivity : AppCompatActivity() {
         btnSubmit.setOnClickListener {
             val name = etName.text.toString().trim()
             val rawPhone = etPhone.text.toString().trim()
-            val referralCode = etReferralCode.text.toString().trim()
 
             val phone = if (rawPhone.startsWith("0")) "+20" + rawPhone.substring(1)
             else if (!rawPhone.startsWith("+")) "+20$rawPhone"
@@ -58,51 +56,28 @@ class StudentRegisterActivity : AppCompatActivity() {
 
             val db = FirebaseFirestore.getInstance()
 
-            // حفظ بيانات الطالب الجديد في فايرستور مع كوده الخاص
-                        db.collection("students").add(
+            // حفظ بيانات الطالب الجديد في فايرستور
+            db.collection("students").add(
                 hashMapOf(
                     "studentId" to studentId,
                     "name" to name,
-                    "invited_count" to 0L,
                     "monthly_points" to 0L,
                     "timestamp" to System.currentTimeMillis()
                 )
             )
 
-            // رقم الموبايل في مكان خاص (مش قدام أي حد)
+            // رقم الموبايل في مكان خاص
             AuthGate.ensure { ok ->
                 if (ok) {
                     db.collection("studentPrivate").document(studentId).set(
                         hashMapOf<String, Any>(
-                            "studentId" to studentId, "name" to name,
-                            "phone" to phone, "uid" to AuthGate.uid()
+                            "studentId" to studentId,
+                            "name" to name,
+                            "phone" to phone,
+                            "uid" to AuthGate.uid()
                         )
                     )
                 }
-            }
-
-            // منطق التحقق من كود الداعي ومكافأته
-            if (referralCode.isNotEmpty() && referralCode != studentId) {
-                db.collection("students").whereEqualTo("studentId", referralCode).get()
-                    .addOnSuccessListener { documents ->
-                        if (!documents.isEmpty) {
-                            val doc = documents.documents[0]
-                            val docId = doc.id
-                            val currentCount = doc.getLong("invited_count") ?: 0L
-                            
-                            // التحقق من أن الطالب الداعي لم يتخطى الحد الأقصى (5 أصدقاء)
-                            if (currentCount < 5) {
-                                val currentPoints = doc.getLong("monthly_points") ?: 0L
-                                db.collection("students").document(docId)
-                                    .update(
-                                        mapOf(
-                                            "invited_count" to (currentCount + 1),
-                                            "monthly_points" to (currentPoints + 1)
-                                        )
-                                    )
-                            }
-                        }
-                    }
             }
 
             Toast.makeText(this, "تم التسجيل بنجاح أهلاً بك يا $name 🚀", Toast.LENGTH_SHORT).show()
