@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 
 class SubjectsActivity : AppCompatActivity() {
@@ -14,6 +15,80 @@ class SubjectsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_subjects)
 
+        if (Grade.isPrep3(this)) {
+            setupPrep3Subjects()
+        } else {
+            setupFirstSecSubjects()
+        }
+    }
+
+    private fun setupPrep3Subjects() {
+        // إخفاء كروت أولى ثانوي غير المخصصة لتالتة إعدادي لتجنب ظهور مواد أولى ثانوي
+        val allCards = listOf(
+            R.id.cardArabic, R.id.cardEnglish, R.id.cardMath, R.id.cardScience,
+            R.id.cardPhilosophy, R.id.cardHistory, R.id.cardProgramming,
+            R.id.cardIslamic, R.id.cardFrench
+        )
+        allCards.forEach { id ->
+            findViewById<View>(id)?.visibility = View.GONE
+        }
+
+        // إظهار المواد الأساسية لتالتة إعدادي (بدون ربط كتب أولى ثانوي)
+        setupSubject(
+            cardId = R.id.cardArabic,
+            subjectName = "اللغة العربية",
+            desc = "القراءة، النصوص، النحو، القصة (3 إعدادي)",
+            colorHex = "#F5C518",
+            bookLink = "",
+            teacherLink = "",
+            subjectKey = "arabic_prep3"
+        )
+        setupSubject(
+            cardId = R.id.cardEnglish,
+            subjectName = "اللغة الإنجليزية",
+            desc = "مناهج الشهادة الإعدادية",
+            colorHex = "#4FA3E3",
+            bookLink = "",
+            teacherLink = "",
+            subjectKey = "english_prep3"
+        )
+        setupSubject(
+            cardId = R.id.cardMath,
+            subjectName = "الرياضيات",
+            desc = "الجبر والهندسة - الشهادة الإعدادية",
+            colorHex = "#3DBFA0",
+            bookLink = "",
+            teacherLink = "",
+            subjectKey = "math_prep3"
+        )
+        setupSubject(
+            cardId = R.id.cardScience,
+            subjectName = "العلوم",
+            desc = "منهج العلوم للشهادة الإعدادية",
+            colorHex = "#5C7CFA",
+            bookLink = "",
+            teacherLink = "",
+            subjectKey = "science_prep3"
+        )
+        setupSubject(
+            cardId = R.id.cardHistory,
+            subjectName = "الدراسات الاجتماعية",
+            desc = "التاريخ والجغرافيا - الشهادة الإعدادية",
+            colorHex = "#E06B9E",
+            bookLink = "",
+            teacherLink = "",
+            subjectKey = "social_prep3"
+        )
+
+        listOf(
+            R.id.cardArabic, R.id.cardEnglish, R.id.cardMath,
+            R.id.cardScience, R.id.cardHistory
+        ).forEach { id ->
+            findViewById<View>(id)?.visibility = View.VISIBLE
+        }
+    }
+
+    private fun setupFirstSecSubjects() {
         setupSubject(
             cardId = R.id.cardArabic,
             subjectName = "اللغة العربية",
@@ -60,6 +135,10 @@ class SubjectsActivity : AppCompatActivity() {
         iconBox?.setBackgroundColor(Color.parseColor(colorHex))
 
         card.setOnClickListener {
+            if (bookLink.isBlank() && teacherLink.isBlank() && Grade.isPrep3(this)) {
+                Toast.makeText(this, "سيتم إضافة كتب ومصادر $subjectName للشهادة الإعدادية قريباً", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             val intent = Intent(this, SubjectDetailActivity::class.java)
             intent.putExtra("subjectName", subjectName)
             intent.putExtra("subjectKey", subjectKey)
