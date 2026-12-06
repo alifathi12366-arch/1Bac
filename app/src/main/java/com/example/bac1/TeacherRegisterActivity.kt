@@ -49,7 +49,8 @@ class TeacherRegisterActivity : AppCompatActivity() {
                     btnSubmit.isEnabled = true
                     if (doc.exists()) {
                         val expiresAt = doc.getLong("expiresAt") ?: 0L
-                        if (expiresAt > System.currentTimeMillis()) {
+                        // صفر = اشتراك مفتوح
+                        if (expiresAt == 0L || expiresAt > System.currentTimeMillis()) {
                             getSharedPreferences("bac1_prefs", MODE_PRIVATE).edit()
                                 .putBoolean("is_registered", true)
                                 .putBoolean("is_teacher", true)
@@ -57,6 +58,7 @@ class TeacherRegisterActivity : AppCompatActivity() {
                                 .putString("teacher_subject", subject)
                                 .putString("teacher_phone", phone)
                                 .putString("teacher_code", code)
+                                .putString("root_teacher_code", code)
                                 .apply()
 
                             db.collection("teacherRequests").add(
@@ -68,7 +70,7 @@ class TeacherRegisterActivity : AppCompatActivity() {
                                 com.google.firebase.firestore.SetOptions.merge()
                             )
 
-                            startActivity(Intent(this, TeacherDashboardActivity::class.java))
+                            startActivity(Intent(this, PlatformsHomeActivity::class.java))
                             finish()
                         } else {
                             Toast.makeText(this, "الكود ده منتهي، تواصل معانا", Toast.LENGTH_LONG).show()
