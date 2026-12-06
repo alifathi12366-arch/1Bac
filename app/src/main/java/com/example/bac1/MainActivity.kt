@@ -144,7 +144,7 @@ class MainActivity : AppCompatActivity() {
         // الصف 1
         var row = newRow()
         tvMyRank = addCard(
-            row, "المسابقة الشهرية", "جاري تحميل النقاط...",
+            row, "المسابقة الاسبوعية", "جاري تحميل النقاط...",
             spr(573, 325, 156, 165), null, "#FCE9C8", "#FDDA96", "#F08A24"
         ) { openWithAd(LeaderboardActivity::class.java) }
         addCard(
