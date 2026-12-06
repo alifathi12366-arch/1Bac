@@ -47,24 +47,23 @@ class MainActivity : AppCompatActivity() {
         i.putExtra("TARGET_CLASS", target.name)
         startActivity(i)
     }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
-            if (prefs.getBoolean("is_teacher", false)) {
-            startActivity(Intent(this, PlatformsHomeActivity::class.java))
+        if (!prefs.getBoolean("is_registered", false)) {
+            startActivity(Intent(this, RegisterChoiceActivity::class.java))
             finish()
             return
-            }
         }
         if (prefs.getBoolean("is_teacher", false)) {
-            startActivity(Intent(this, TeacherDashboardActivity::class.java))
+            startActivity(Intent(this, PlatformsHomeActivity::class.java))
             finish()
             return
         }
 
         enableEdgeToEdge()
+            
         setContentView(R.layout.activity_main)
         uiReady = true
 
