@@ -96,7 +96,9 @@ class MainActivity : AppCompatActivity() {
     // ---------- الهيدر ----------
     private fun setupHeader() {
         findViewById<ImageView>(R.id.ivLogo).setImageResource(R.drawable.taalimna_logo)
-        findViewById<ImageView>(R.id.ivBanner).setImageBitmap(spr(0, 0, 810, 321))
+        val ivBanner = findViewById<ImageView>(R.id.ivBanner)
+ivBanner.setImageResource(if (Grade.isPrep3(this)) R.drawable.banner_3prep else R.drawable.banner_1sec)
+
 
         val welcomeCard = findViewById<LinearLayout>(R.id.welcomeStageCard)
         val cardBg = GradientDrawable(
