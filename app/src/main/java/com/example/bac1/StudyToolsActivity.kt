@@ -20,19 +20,19 @@ class StudyToolsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_study_tools)
 
-        findViewById<View>(R.id.cardEnglish).setOnClickListener {
+        findViewById<View?>(R.id.cardEnglish)?.setOnClickListener {
             startActivity(Intent(this, EnglishWordsActivity::class.java))
         }
-        findViewById<View>(R.id.cardTasks).setOnClickListener {
+        findViewById<View?>(R.id.cardTasks)?.setOnClickListener {
             startActivity(Intent(this, TasksActivity::class.java))
         }
-        findViewById<View>(R.id.cardFocus).setOnClickListener {
+        findViewById<View?>(R.id.cardFocus)?.setOnClickListener {
             startActivity(Intent(this, FocusTimerActivity::class.java))
         }
-        findViewById<View>(R.id.cardLibrary).setOnClickListener {
+        findViewById<View?>(R.id.cardLibrary)?.setOnClickListener {
             startActivity(Intent(this, LibraryActivity::class.java))
         }
-        findViewById<View>(R.id.cardBank).setOnClickListener {
+        findViewById<View?>(R.id.cardBank)?.setOnClickListener {
             startActivity(Intent(this, StudentQuestionBankActivity::class.java))
         }
 
@@ -40,21 +40,23 @@ class StudyToolsActivity : AppCompatActivity() {
     }
 
     private fun addAiTeacherCard() {
-        val anchorView: View? = findViewById(R.id.cardBank)
-        val candidateGroup: ViewGroup? = when (val p = anchorView?.parent) {
-            is ViewGroup -> p
-            else -> {
-                val root = findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
-                when (root) {
-                    is ScrollView -> root.getChildAt(0) as? ViewGroup
-                    is ViewGroup -> root
-                    else -> null
-                }
+        val bankCard = findViewById<View?>(R.id.cardBank)
+        val bankRow = bankCard?.parent as? ViewGroup
+        val verticalParent = bankRow?.parent as? ViewGroup ?: run {
+            val root = findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+            when (root) {
+                is ScrollView -> root.getChildAt(0) as? ViewGroup
+                is ViewGroup -> root
+                else -> null
             }
         }
-        val targetGroup = candidateGroup ?: return
+        val targetGroup = verticalParent ?: return
+
+        val aiTag = "ai_teacher_card"
+        if (targetGroup.findViewWithTag<View?>(aiTag) != null) return
 
         val card = LinearLayout(this).apply {
+            tag = aiTag
             orientation = LinearLayout.VERTICAL
             isClickable = true
             isFocusable = true
@@ -99,8 +101,8 @@ class StudyToolsActivity : AppCompatActivity() {
             }
         )
 
-        val insertIndex = if (anchorView != null) {
-            (targetGroup.indexOfChild(anchorView) + 1).coerceAtMost(targetGroup.childCount)
+        val insertIndex = if (bankRow != null) {
+            (targetGroup.indexOfChild(bankRow) + 1).coerceAtMost(targetGroup.childCount)
         } else {
             targetGroup.childCount
         }
