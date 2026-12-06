@@ -52,10 +52,11 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
-        if (!prefs.getBoolean("is_registered", false)) {
-            startActivity(Intent(this, RegisterChoiceActivity::class.java))
+            if (prefs.getBoolean("is_teacher", false)) {
+            startActivity(Intent(this, PlatformsHomeActivity::class.java))
             finish()
             return
+            }
         }
         if (prefs.getBoolean("is_teacher", false)) {
             startActivity(Intent(this, TeacherDashboardActivity::class.java))
