@@ -23,10 +23,16 @@ class WeeklyUpdatesActivity : AppCompatActivity() {
 
         loadAd()
 
+        val isPrep3 = Grade.isPrep3(this)
+        val collectionName = if (isPrep3) "prep3Reviews" else "weeklyUpdates"
+
         val container = findViewById<LinearLayout>(R.id.updatesContainer)
         val noUpdatesText = findViewById<TextView>(R.id.noUpdatesText)
+        if (isPrep3) {
+            noUpdatesText.text = "لا توجد مراجعات مضافة للشهادة الإعدادية حالياً"
+        }
 
-        FirebaseFirestore.getInstance().collection("weeklyUpdates")
+        FirebaseFirestore.getInstance().collection(collectionName)
             .get()
             .addOnSuccessListener { result ->
                 if (result.isEmpty) {
@@ -37,14 +43,12 @@ class WeeklyUpdatesActivity : AppCompatActivity() {
                 noUpdatesText.visibility = View.GONE
                 container.removeAllViews()
 
-                // تجميع التقييمات حسب اسم المادة (source)
-                val groupedBySubject = result.documents.groupBy { 
-                    it.getString("source") ?: "تقييمات عامة" 
+                // تجميع العناصر حسب اسم المادة (source)
+                val groupedBySubject = result.documents.groupBy {
+                    it.getString("source") ?: if (isPrep3) "مراجعات عامة" else "تقييمات عامة"
                 }
 
                 for ((subjectName, docs) in groupedBySubject) {
-                    
-                    // عنوان المادة (مثلاً: 📘 اللغة العربية)
                     val headerText = TextView(this)
                     headerText.text = "📘 $subjectName"
                     headerText.textSize = 18f
@@ -53,11 +57,10 @@ class WeeklyUpdatesActivity : AppCompatActivity() {
                     headerText.setPadding(16, 28, 16, 12)
                     container.addView(headerText)
 
-                    // ترتيب آمن جداً للأسابيع يقرأ الرقم بجميع أشكاله
                     val sortedDocs = docs.sortedBy { doc ->
-                        doc.getLong("weekNumber") 
-                            ?: doc.getString("weekNumber")?.toLongOrNull() 
-                            ?: 0L 
+                        doc.getLong("weekNumber")
+                            ?: doc.getString("weekNumber")?.toLongOrNull()
+                            ?: 0L
                     }
 
                     for (doc in sortedDocs) {
@@ -71,18 +74,17 @@ class WeeklyUpdatesActivity : AppCompatActivity() {
 
                         val imageView = block.findViewById<ImageView>(R.id.ivUpdateImage)
                         if (imageUrl.isNotBlank()) {
-    imageView.visibility = View.VISIBLE
-    Glide.with(this).load(imageUrl).into(imageView)
-    imageView.setOnClickListener {
-        val i = Intent(this, ImageViewerActivity::class.java)
-        i.putExtra("imageUrl", imageUrl)
-        startActivity(i)
-    }
-} else {
-    imageView.visibility = View.GONE
+                            imageView.visibility = View.VISIBLE
+                            Glide.with(this).load(imageUrl).into(imageView)
+                            imageView.setOnClickListener {
+                                val i = Intent(this, ImageViewerActivity::class.java)
+                                i.putExtra("imageUrl", imageUrl)
+                                startActivity(i)
+                            }
+                        } else {
+                            imageView.visibility = View.GONE
                         }
 
-                        // الضغط على التقييم لفتح الـ PDF
                         block.setOnClickListener {
                             if (pdfUrl.isNotBlank()) {
                                 try {
@@ -100,7 +102,7 @@ class WeeklyUpdatesActivity : AppCompatActivity() {
                     }
                 }
             }
-            .addOnFailureListener { e ->
+            .addOnFailureListener {
                 noUpdatesText.visibility = View.VISIBLE
             }
     }
@@ -116,7 +118,10 @@ class WeeklyUpdatesActivity : AppCompatActivity() {
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
 
         webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: android.webkit.WebResourceRequest?
+            ): Boolean {
                 return false
             }
         }
