@@ -635,7 +635,8 @@ private fun showTeacherBanners() {
                 }
             }
             
-        db.collection("dailyAttempts").whereEqualTo("studentKey", key)
+                db.collection(attemptsCol).whereEqualTo("studentKey", key)
+                
             .aggregate(com.google.firebase.firestore.AggregateField.sum("score"))
             .get(com.google.firebase.firestore.AggregateSource.SERVER)
             .addOnSuccessListener { snap ->
