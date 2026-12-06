@@ -23,8 +23,9 @@ class WeeklyUpdatesActivity : AppCompatActivity() {
 
         loadAd()
 
-        val isPrep3 = Grade.isPrep3(this)
-        val collectionName = if (isPrep3) "prep3Reviews" else "weeklyUpdates"
+                val isPrep3 = Grade.isPrep3(this)
+        val collectionName = if (isPrep3) "weeklyUpdates_prep3" else "weeklyUpdates"
+
 
         val container = findViewById<LinearLayout>(R.id.updatesContainer)
         val noUpdatesText = findViewById<TextView>(R.id.noUpdatesText)
