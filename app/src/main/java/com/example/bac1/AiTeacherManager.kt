@@ -66,13 +66,20 @@ object AiTeacherManager {
             return
         }
 
-        val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val apiKey = prefs.getString(KEY_API, "")?.trim().orEmpty()
+                val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val prefKey = prefs.getString(KEY_API, "")?.trim().orEmpty()
+        val buildConfigKey = try {
+            BuildConfig::class.java.getField("GEMINI_API_KEY").get(null)?.toString()?.trim().orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+        val apiKey = if (prefKey.isNotEmpty()) prefKey else buildConfigKey
+
         if (apiKey.isEmpty()) {
             onResult(null, "مفتاح Gemini غير موجود في إعدادات التطبيق (gemini_api_key)")
             return
         }
-
+        
         val stageName = if (Grade.isPrep3(ctx)) "الثالث الإعدادي" else "الأول الثانوي"
         val systemPrompt = """
             أنت "مدرس AI" داخل تطبيق تعليمنا للطلاب في مصر.
