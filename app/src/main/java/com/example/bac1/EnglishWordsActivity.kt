@@ -531,6 +531,55 @@ class EnglishWordsActivity : AppCompatActivity(),
 
     // ---------------- تنفيذ الترجمة ----------------
 
+        private fun limitMeanings(raw: String, maxItems: Int = 2): String {
+        val parts = raw
+            .split(Regex("[،؛,/\n|]+"))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        return parts.take(maxItems).joinToString("، ")
+    }
+
+    private fun fallbackTranslateOnline(query: String, isArabic: Boolean): Word? {
+        return try {
+            val langPair = if (isArabic) "ar|en" else "en|ar"
+            val encoded = java.net.URLEncoder.encode(query, "UTF-8")
+            val urlStr = "https://api.mymemory.translated.net/get?q=$encoded&langpair=$langPair"
+            val conn = URL(urlStr).openConnection() as HttpURLConnection
+            conn.connectTimeout = 8000
+            conn.readTimeout = 8000
+            conn.requestMethod = "GET"
+
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            conn.disconnect()
+
+            val json = JSONObject(body)
+            val translated = json.optJSONObject("responseData")
+                ?.optString("translatedText", "")
+                ?.trim()
+                .orEmpty()
+
+            if (translated.isEmpty() ||
+                translated.equals(query, ignoreCase = true) ||
+                translated.contains("MYMEMORY WARNING", ignoreCase = true)
+            ) {
+                return null
+            }
+
+            val cleanMeaning = limitMeanings(translated, maxItems = 2)
+            if (cleanMeaning.isEmpty()) return null
+
+            if (isArabic) {
+                Word(en = cleanMeaning, ar = query)
+            } else {
+                Word(en = query, ar = cleanMeaning)
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
     private fun translate() {
 
         val query = etWord.text.toString().trim()
@@ -571,31 +620,35 @@ class EnglishWordsActivity : AppCompatActivity(),
                     searchEnglish(query)
                 }
 
+                val word: Word? = if (results.isNotEmpty()) {
+                    val englishMeanings = results
+                        .map { limitMeanings(it.en, maxItems = 2) }
+                        .filter { it.isNotEmpty() }
+                        .distinctBy { it.lowercase(Locale.ROOT) }
+                        .take(2)
+
+                    val arabicMeanings = results
+                        .map { limitMeanings(it.ar, maxItems = 2) }
+                        .filter { it.isNotEmpty() }
+                        .distinct()
+                        .take(2)
+
+                    Word(
+                        en = englishMeanings.joinToString("، "),
+                        ar = arabicMeanings.joinToString("\n")
+                    )
+                } else {
+                    fallbackTranslateOnline(query, isArabic)
+                }
+
                 runOnUiThread {
                     progress.visibility = View.GONE
                     btnTranslate.isEnabled = true
 
-                    if (results.isEmpty()) {
-                        showError(
-                            "مش لاقي الكلمة دي في القاموس"
-                        )
+                    if (word == null) {
+                        showError("مش لاقي الكلمة دي في القاموس")
                         return@runOnUiThread
                     }
-
-                    val englishMeanings = results
-                        .map { it.en }
-                        .distinctBy {
-                            it.lowercase(Locale.ROOT)
-                        }
-
-                    val arabicMeanings = results
-                        .map { it.ar }
-                        .distinct()
-
-                    val word = Word(
-                        en = englishMeanings.joinToString("، "),
-                        ar = arabicMeanings.joinToString("\n")
-                    )
 
                     showWord(word)
                 }
@@ -611,6 +664,7 @@ class EnglishWordsActivity : AppCompatActivity(),
             }
         }.start()
     }
+
 
     private fun showError(message: String) {
         tvError.text = message
