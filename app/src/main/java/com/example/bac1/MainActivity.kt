@@ -304,28 +304,29 @@ class MainActivity : AppCompatActivity() {
         return subTv
     }
 
-    private fun isFirstSec(): Boolean {
+        private fun isFirstSec(): Boolean {
         val g = getSharedPreferences("bac1_prefs", MODE_PRIVATE).getString("student_grade", "") ?: ""
-        return g.isEmpty() || g == TeacherPlatforms.FIRST
+        return g == TeacherPlatforms.FIRST || g == "أولى ثانوي"
     }
 
     private fun hasFullHome(): Boolean {
         return isFirstSec() || Grade.isPrep3(this)
     }
 
-    // بيظهر مرة واحدة لكل طالب (القديم والجديد)
+    // بيظهر مرة واحدة لكل طالب لاختيار مرحلته من 3 اختيارات فقط
     private fun askGrade() {
-        val names = TeacherPlatforms.grades.toTypedArray()
+        val options = arrayOf(TeacherPlatforms.FIRST, "تالتة إعدادي", "أخرى")
         android.app.AlertDialog.Builder(this)
             .setTitle("إنت في أنهي سنة دراسية؟")
-            .setItems(names) { _, which ->
+            .setItems(options) { _, which ->
                 getSharedPreferences("bac1_prefs", MODE_PRIVATE).edit()
-                    .putString("student_grade", names[which]).apply()
+                    .putString("student_grade", options[which]).apply()
                 recreate()
             }
             .setCancelable(false)
             .show()
     }
+    
 
     // الشاشة المبسّطة للسنين غير أولى ثانوي وتالتة إعدادي: منصات المدرسين بس
     private fun buildLiteGrid() {
