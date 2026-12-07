@@ -61,6 +61,7 @@ class PlatformsHomeActivity : AppCompatActivity() {
         }
         container.addView(tv("🏫 منصاتي", 22f, true))
         container.addView(tv("جارٍ التحميل...", 14f))
+        TeacherGuideActivity.openAutoIfFirstTime(this)
         secure()
     }
 
@@ -132,15 +133,17 @@ class PlatformsHomeActivity : AppCompatActivity() {
         container.addView(tv("🛠️ أدواتي العامة", 18f, true))
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
-        listOf<Pair<String, Class<*>>>(
-            "🖊️ السبورة الذكية" to WhiteboardActivity::class.java,
-            "🗂️ ملفاتي" to TeacherLibraryActivity::class.java
-        ).forEach { (label, cls) ->
+        listOf<Pair<String, () -> Unit>>(
+            "🖊️ السبورة الذكية" to { startActivity(Intent(this, WhiteboardActivity::class.java)) },
+            "🗂️ ملفاتي" to { startActivity(Intent(this, TeacherLibraryActivity::class.java)) },
+            "📘 تعليمات التطبيق" to { TeacherGuideActivity.openManual(this) }
+        ).forEach { (label, action) ->
             val b = Button(this)
             b.isAllCaps = false
             b.text = label
+            b.textSize = 12f
             b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            b.setOnClickListener { startActivity(Intent(this, cls)) }
+            b.setOnClickListener { action() }
             row.addView(b)
         }
         container.addView(row)
@@ -171,7 +174,7 @@ class PlatformsHomeActivity : AppCompatActivity() {
                 13f, false, 0xFF5E5A7E.toInt()
             )
         )
-                box.addView(
+        box.addView(
             tv(
                 if (p.isRoot) "اضغط مطولاً لتغيير السنة الدراسية" else "اضغط مطولاً لتعديل الاسم والسنة",
                 11f, false, 0xFF7A7699.toInt()
@@ -179,10 +182,10 @@ class PlatformsHomeActivity : AppCompatActivity() {
         )
 
         box.setOnClickListener { open(p) }
-                box.setOnLongClickListener {
+        box.setOnLongClickListener {
             if (p.isRoot) rootGradeDialog(p) else platformDialog(p)
             true
-                }
+        }
         return box
     }
 
@@ -190,7 +193,8 @@ class PlatformsHomeActivity : AppCompatActivity() {
         TeacherPlatforms.activate(this, p)
         startActivity(Intent(this, TeacherDashboardActivity::class.java))
     }
-        private fun rootGradeDialog(p: TeacherPlatforms.Platform) {
+
+    private fun rootGradeDialog(p: TeacherPlatforms.Platform) {
         val names = TeacherPlatforms.grades.toTypedArray()
         val cur = names.indexOf(p.grade.ifEmpty { TeacherPlatforms.FIRST })
         AlertDialog.Builder(this)
@@ -202,7 +206,7 @@ class PlatformsHomeActivity : AppCompatActivity() {
                 }
             }
             .show()
-        }
+    }
 
     // ---------- إنشاء وتعديل منصة ----------
     private fun platformDialog(existing: TeacherPlatforms.Platform?) {
