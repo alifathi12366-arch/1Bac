@@ -13,7 +13,7 @@
         android:text="قائمة المعلمين"
         android:textSize="22sp"
         android:textStyle="bold"
-        android:textColor="#FFFFFF"
+        android:textColor="#F9FAFB"
         android:gravity="center"
         android:layout_marginBottom="12dp"/>
 
@@ -30,8 +30,8 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginEnd="4dp"
-            android:text="معلمي"
-            android:backgroundTint="#3DBFA0"
+            android:text="منصاتي"
+            android:backgroundTint="#2E9E84"
             android:textColor="#FFFFFF"/>
 
         <Button
@@ -40,15 +40,16 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginStart="4dp"
-            android:text="عندك كود؟ سجل هنا"
-            android:backgroundTint="#F5A623"
+            android:text="اكتب كود منصتك هنا"
+            android:backgroundTint="#E08E1B"
             android:textColor="#FFFFFF"/>
     </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/teachersRecyclerView"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"/>
+        android:layout_height="match_parent"
+        android:background="#121212"
+        android:clipToPadding="false"/>
 
 </LinearLayout>
-       
