@@ -37,11 +37,11 @@ class LeagueActivity : AppCompatActivity() {
         studentName = prefs.getString("student_name", "طالب")?.ifBlank { "طالب" } ?: "طالب"
         studentGrade = (prefs.getString("student_grade", "") ?: "").ifEmpty { TeacherPlatforms.FIRST }
 
-        val scroll = ScrollView(this).apply {
+                val scroll = ScrollView(this).apply {
             setBackgroundColor(Color.parseColor("#111827"))
-            fillViewport = true
-        }
-
+            isFillViewport = true
+                }
+                
         rootContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(24))
