@@ -134,7 +134,7 @@ class MainActivity : AppCompatActivity() {
         return r
     }
 
-    private fun buildGrid() {
+        private fun buildGrid() {
         if (!hasFullHome()) {
             buildLiteGrid()
             return
@@ -147,10 +147,13 @@ class MainActivity : AppCompatActivity() {
             row, "المسابقة الاسبوعية", "جاري تحميل النقاط...",
             spr(573, 325, 156, 165), null, "#FCE9C8", "#FDDA96", "#F08A24"
         ) { openWithAd(LeaderboardActivity::class.java) }
-        addCard(
-            row, "كل الكتب و المواد", "كل ما تحتاجه في مكان واحد",
-            spr(276, 551, 147, 145), null, "#E7E2FE", "#D6CEFB", "#4B3FD1"
-        ) { open(SubjectsActivity::class.java) }
+
+        if (!prep3) {
+            addCard(
+                row, "كل الكتب و المواد", "كل ما تحتاجه في مكان واحد",
+                spr(276, 551, 147, 145), null, "#E7E2FE", "#D6CEFB", "#4B3FD1"
+            ) { open(SubjectsActivity::class.java) }
+        }
 
         // الصف 2
         row = newRow()
@@ -198,14 +201,7 @@ class MainActivity : AppCompatActivity() {
             dark = true, size = 64
         ) { open(WeeklyUpdatesActivity::class.java) }
 
-        // الصف 6: رحلة التفوق
-        row = newRow()
-        tvJourneySub = addCard(
-            row, "رحلة التفوق 🚀", "جاري تحميل لقبك...",
-            null, "🏔️", "#7A33E0", "#4F1AA0", "#5A2BC8",
-            dark = true
-        ) { open(JourneyActivity::class.java) }
-                // الصف 6: رحلة التفوق + دوري أبطال تعليمنا
+        // الصف 6: رحلة التفوق + دوري أبطال تعليمنا
         row = newRow()
         tvJourneySub = addCard(
             row, "رحلة التفوق 🚀", "جاري تحميل لقبك...",
@@ -218,8 +214,8 @@ class MainActivity : AppCompatActivity() {
             null, "🏆", "#FCE9C8", "#FDDA96", "#F08A24",
             badge = true
         ) { open(LeagueActivity::class.java) }
+        }
         
-    }
 
     private fun addCard(
         row: LinearLayout, title: String, sub: String,
