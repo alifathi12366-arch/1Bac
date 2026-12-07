@@ -159,6 +159,7 @@
         <activity android:name=".TeacherLibraryActivity" android:exported="false" />
         <activity android:name=".PlatformsHomeActivity" android:exported="false" />
         <activity android:name=".TeacherLiveActivity" android:exported="false" />
+        <activity android:name=".PlatformScheduleActivity" android:exported="false" />
 <activity android:name=".StudentLiveActivity" android:exported="false" />
         <activity
     android:name=".FlashcardTeacherHomeActivity"
