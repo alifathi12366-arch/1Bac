@@ -1,6 +1,8 @@
 package com.example.bac1
 
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.net.Uri
 import android.view.LayoutInflater
 import android.view.View
@@ -43,16 +45,31 @@ class TeacherAdapter(private val teachersList: List<TeacherModel>) :
     override fun onBindViewHolder(holder: TeacherViewHolder, position: Int) {
         val teacher = teachersList[position]
 
+        val darkTitle = Color.parseColor("#111827")
+        val darkSub = Color.parseColor("#4B5563")
+        val tealAccent = Color.parseColor("#0F766E")
+
         holder.tvName.text = teacher.name
+        holder.tvName.setTextColor(darkTitle)
+
         holder.tvSubject.text = "المادة: ${teacher.subject}"
+        holder.tvSubject.setTextColor(darkSub)
+
         holder.tvStudentsCount.text = "👥 ${teacher.studentsCount} طالب مسجل"
+        holder.tvStudentsCount.setTextColor(tealAccent)
+
         holder.tvPhone.text = "📞 ${teacher.phone}"
+        holder.tvPhone.setTextColor(darkTitle)
 
         holder.ratingBarDisplay.rating = teacher.rating.toFloat()
         holder.tvRatingCount.text = if (teacher.ratingCount > 0)
             "(${String.format("%.1f", teacher.rating)} من ${teacher.ratingCount} تقييم)"
         else
             "(لسه مفيش تقييمات)"
+        holder.tvRatingCount.setTextColor(darkSub)
+
+        holder.btnWhatsapp.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#25D366"))
+        holder.btnWhatsapp.setTextColor(Color.WHITE)
 
         holder.btnWhatsapp.setOnClickListener {
             val context = holder.itemView.context
@@ -61,7 +78,7 @@ class TeacherAdapter(private val teachersList: List<TeacherModel>) :
             if (phoneNumber.isNotEmpty()) {
                 val message = "السلام عليكم يا أستاذ ${teacher.name}، أنا طالب في تطبيق 1Bac وعاوز أشترك مع حضرتك."
                 val url = "https://api.whatsapp.com/send?phone=$phoneNumber&text=${Uri.encode(message)}"
-                
+
                 val intent = Intent(Intent.ACTION_VIEW)
                 intent.data = Uri.parse(url)
                 try {
@@ -76,4 +93,5 @@ class TeacherAdapter(private val teachersList: List<TeacherModel>) :
     }
 
     override fun getItemCount(): Int = teachersList.size
-} 
+    }
+    
