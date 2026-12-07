@@ -2,10 +2,9 @@ package com.example.bac1
 
 import android.content.Context
 import com.google.firebase.firestore.FirebaseFirestore
-import kotlin.math.min
 import java.util.Calendar
 import java.util.Locale
-
+import kotlin.math.min
 
 object LeagueManager {
 
@@ -193,7 +192,7 @@ object LeagueManager {
             }
             val picked = unseen.shuffled().take(count)
             picked.forEach { seenSet.add(it.id) }
-            prefs.edit().putStringSet(KEY_SEEN_QUESTIONS, seenSet.takeLast(150).toSet()).apply()
+            prefs.edit().putStringSet(KEY_SEEN_QUESTIONS, seenSet.toList().takeLast(150).toSet()).apply()
             onResult(picked, null)
             return
         }
@@ -238,7 +237,7 @@ object LeagueManager {
 
                 val picked = unseen.shuffled().take(min(count, unseen.size))
                 picked.forEach { seenSet.add(it.id) }
-                prefs.edit().putStringSet(KEY_SEEN_QUESTIONS, seenSet.takeLast(150).toSet()).apply()
+                prefs.edit().putStringSet(KEY_SEEN_QUESTIONS, seenSet.toList().takeLast(150).toSet()).apply()
 
                 onResult(picked, null)
             }
@@ -436,12 +435,12 @@ object LeagueManager {
 
     private object CalendarBaseHelper {
         fun nextSaturdayEveningMillis(weekKey: String): Long {
-            val cal = java.util.Calendar.getInstance(Locale("ar", "EG")).apply {
-                set(java.util.Calendar.DAY_OF_WEEK, java.util.Calendar.SATURDAY)
-                set(java.util.Calendar.HOUR_OF_DAY, 18)
-                set(java.util.Calendar.MINUTE, 0)
-                set(java.util.Calendar.SECOND, 0)
-                set(java.util.Calendar.MILLISECOND, 0)
+            val cal = Calendar.getInstance(Locale("ar", "EG")).apply {
+                set(Calendar.DAY_OF_WEEK, Calendar.SATURDAY)
+                set(Calendar.HOUR_OF_DAY, 18)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
             }
             return cal.timeInMillis.coerceAtLeast(System.currentTimeMillis())
         }
