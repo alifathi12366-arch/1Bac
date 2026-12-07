@@ -3,6 +3,9 @@ package com.example.bac1
 import android.content.Context
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlin.math.min
+import java.util.Calendar
+import java.util.Locale
+
 
 object LeagueManager {
 
