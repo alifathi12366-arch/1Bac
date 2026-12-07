@@ -77,11 +77,11 @@ class LeagueMatchActivity : AppCompatActivity() {
     }
 
     private fun buildUi() {
-        val scroll = ScrollView(this).apply {
+                val scroll = ScrollView(this).apply {
             setBackgroundColor(Color.parseColor("#111827"))
-            fillViewport = true
-        }
-
+            isFillViewport = true
+                }
+                
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(24))
