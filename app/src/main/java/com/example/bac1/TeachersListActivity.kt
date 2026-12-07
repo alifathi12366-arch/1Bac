@@ -1,9 +1,9 @@
 package com.example.bac1
 
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
 import android.widget.Toast
-import android.content.Intent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -26,6 +26,9 @@ class TeachersListActivity : AppCompatActivity() {
         myTeacherContentButton = findViewById(R.id.myTeacherContentButton)
         joinTeacherEntryButton = findViewById(R.id.joinTeacherEntryButton)
 
+        myTeacherContentButton.text = "منصاتي"
+        joinTeacherEntryButton.text = "اكتب كود منصتك هنا"
+
         teachersRecyclerView.layoutManager = LinearLayoutManager(this)
         adapter = TeacherAdapter(teachersList)
         teachersRecyclerView.adapter = adapter
@@ -41,7 +44,7 @@ class TeachersListActivity : AppCompatActivity() {
         fetchTeachersFromFirestore()
     }
 
-        private fun fetchTeachersFromFirestore() {
+    private fun fetchTeachersFromFirestore() {
         val db = FirebaseFirestore.getInstance()
         val mine = (getSharedPreferences("bac1_prefs", MODE_PRIVATE).getString("student_grade", "") ?: "")
             .ifEmpty { TeacherPlatforms.FIRST }
