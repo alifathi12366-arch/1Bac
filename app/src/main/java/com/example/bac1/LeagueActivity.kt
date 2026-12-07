@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
@@ -29,19 +30,28 @@ class LeagueActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
-        studentId = prefs.getString("student_id", "")
-            ?.takeIf { it.isNotBlank() }
-            ?: (prefs.getString("student_phone", "")
-                ?.takeIf { it.isNotBlank() }
-                ?: "student_${android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: "guest"}")
-        studentName = prefs.getString("student_name", "طالب")?.ifBlank { "طالب" } ?: "طالب"
-        studentGrade = (prefs.getString("student_grade", "") ?: "").ifEmpty { TeacherPlatforms.FIRST }
+        val rawId = prefs.getString("student_id", "")?.trim().orEmpty()
+        val rawPhone = prefs.getString("student_phone", "")?.trim().orEmpty()
+        val androidId = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ANDROID_ID
+        )?.trim().orEmpty()
 
-                val scroll = ScrollView(this).apply {
+        studentId = when {
+            rawId.isNotEmpty() -> rawId
+            rawPhone.isNotEmpty() -> "phone_$rawPhone"
+            androidId.isNotEmpty() -> "dev_$androidId"
+            else -> ""
+        }
+
+        studentName = prefs.getString("student_name", "طالب")?.trim()?.ifEmpty { "طالب" } ?: "طالب"
+        studentGrade = prefs.getString("student_grade", "")?.trim()?.ifEmpty { TeacherPlatforms.FIRST } ?: TeacherPlatforms.FIRST
+
+        val scroll = ScrollView(this).apply {
             setBackgroundColor(Color.parseColor("#111827"))
             isFillViewport = true
-                }
-                
+        }
+
         rootContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(24))
@@ -89,11 +99,21 @@ class LeagueActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#059669"))
             setPadding(dp(12), dp(10), dp(12), dp(10))
             setOnClickListener {
+                if (studentId.isBlank()) {
+                    Toast.makeText(
+                        this@LeagueActivity,
+                        "تعذّر تحديد حساب الطالب، أعد فتح التطبيق أو سجل دخولك",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@setOnClickListener
+                }
                 isEnabled = false
-                LeagueManager.registerStudent(this@LeagueActivity, studentId, studentName, studentGrade) { ok, msg ->
-                    isEnabled = true
-                    Toast.makeText(this@LeagueActivity, msg, Toast.LENGTH_LONG).show()
-                    if (ok) loadLeagueScreen()
+                AuthGate.ensure { _ ->
+                    LeagueManager.registerStudent(this@LeagueActivity, studentId, studentName, studentGrade) { ok, msg ->
+                        isEnabled = true
+                        Toast.makeText(this@LeagueActivity, msg, Toast.LENGTH_LONG).show()
+                        if (ok) loadLeagueScreen()
+                    }
                 }
             }
         }
@@ -166,9 +186,9 @@ class LeagueActivity : AppCompatActivity() {
                     targetBox.addView(buildMatchCard(m))
                 }
             }
-            .addOnFailureListener {
+            .addOnFailureListener { e ->
                 targetBox.removeAllViews()
-                targetBox.addView(emptyHint("تعذّر تحميل جدول المباريات."))
+                targetBox.addView(emptyHint("تعذّر تحميل جدول المباريات: ${e.message ?: "خطأ غير معروف"}"))
             }
     }
 
@@ -293,9 +313,9 @@ class LeagueActivity : AppCompatActivity() {
                     targetBox.addView(row)
                 }
             }
-            .addOnFailureListener {
+            .addOnFailureListener { e ->
                 targetBox.removeAllViews()
-                targetBox.addView(emptyHint("تعذّر تحميل ترتيب الدوري."))
+                targetBox.addView(emptyHint("تعذّر تحميل ترتيب الدوري: ${e.message ?: "خطأ غير معروف"}"))
             }
     }
 
