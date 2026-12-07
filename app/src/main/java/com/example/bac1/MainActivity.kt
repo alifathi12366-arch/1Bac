@@ -205,6 +205,20 @@ class MainActivity : AppCompatActivity() {
             null, "🏔️", "#7A33E0", "#4F1AA0", "#5A2BC8",
             dark = true
         ) { open(JourneyActivity::class.java) }
+                // الصف 6: رحلة التفوق + دوري أبطال تعليمنا
+        row = newRow()
+        tvJourneySub = addCard(
+            row, "رحلة التفوق 🚀", "جاري تحميل لقبك...",
+            null, "🏔️", "#7A33E0", "#4F1AA0", "#5A2BC8",
+            dark = true
+        ) { open(JourneyActivity::class.java) }
+
+        addCard(
+            row, "دوري أبطال تعليمنا", "مباريات أسبوعية وتحدي الصدارة",
+            null, "🏆", "#FCE9C8", "#FDDA96", "#F08A24",
+            badge = true
+        ) { open(LeagueActivity::class.java) }
+        
     }
 
     private fun addCard(
