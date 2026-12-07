@@ -177,6 +177,10 @@
             android:name=".LeagueMatchActivity"
             android:exported="false"
             android:screenOrientation="portrait" />
+                <activity
+            android:name=".TeacherGuideActivity"
+            android:exported="false" />
+        
         
         
         
