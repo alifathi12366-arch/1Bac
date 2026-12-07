@@ -95,6 +95,11 @@ object GeminiClient {
                     lastMsg = "$name: ${msg.take(160)}"
                     val low = (kind + " " + msg).lowercase()
                     when {
+                        low.contains("app check") || low.contains("appcheck") ->
+                            return fail(
+                                "Firebase App Check بيرفض الطلب، حوّله لـ Unenforced من الكونسول",
+                                "$kind: ${msg.take(160)}"
+                            )
                         kind == "ServiceDisabledException" || kind == "InvalidAPIKeyException" ||
                             low.contains("permission_denied") || low.contains("api key") ||
                             low.contains("has not been used") || low.contains("not enabled") ->
