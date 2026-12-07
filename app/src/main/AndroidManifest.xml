@@ -170,6 +170,14 @@
         <activity
     android:name=".AiTeacherActivity"
     android:exported="false" />
+                <activity
+            android:name=".LeagueActivity"
+            android:exported="false" />
+        <activity
+            android:name=".LeagueMatchActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+        
         
         
 
