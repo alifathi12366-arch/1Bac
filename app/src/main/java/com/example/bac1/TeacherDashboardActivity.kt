@@ -488,6 +488,19 @@ class TeacherDashboardActivity : AppCompatActivity() {
             null, "🎥", "#FDE2E4", "#FBC4CB", "#E5365A"
         ) { open(TeacherLiveActivity::class.java) }
     }
+        // أي صف فيه كارت واحد بس: نضيف مساحة فاضية جنبه عشان يبقى بنفس حجم باقي الكروت
+    private fun fixRows() {
+        for (i in 0 until grid.childCount) {
+            val r = grid.getChildAt(i) as? LinearLayout ?: continue
+            if (r.orientation == LinearLayout.HORIZONTAL && r.childCount == 1) {
+                val f = View(this)
+                val lp = LinearLayout.LayoutParams(0, 1, 1f)
+                lp.setMargins(dp(6), dp(6), dp(6), dp(6))
+                f.layoutParams = lp
+                r.addView(f)
+            }
+        }
+    }
 
     private fun addCard(
         row: LinearLayout,
