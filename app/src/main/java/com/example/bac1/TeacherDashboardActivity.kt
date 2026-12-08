@@ -457,7 +457,7 @@ class TeacherDashboardActivity : AppCompatActivity() {
             row, "المساعد الذكي", "أسئلة من نص الدرس أو صوره بالذكاء الاصطناعي",
             null, "🤖", "#14B8A6", "#0F766E", "#0D9488",
             dark = true
-        ) { showAiMenu() }
+                ) { open(AiHubActivity::class.java) }
 
         row = newRow()
         addCard(
