@@ -110,6 +110,7 @@ class TeacherDashboardActivity : AppCompatActivity() {
 
         grid = findViewById(R.id.gridContainer)
         buildGrid()
+        fixRows()
     }
 
     override fun onResume() {
