@@ -18,6 +18,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 
 class PlatformsHomeActivity : AppCompatActivity() {
 
@@ -27,6 +28,9 @@ class PlatformsHomeActivity : AppCompatActivity() {
     private var teacherName = ""
     private var platforms: List<TeacherPlatforms.Platform> = emptyList()
     private var ownerOk = false
+    private var status = "⏳ بتأكد من حسابك..."
+    private var tvStatus: TextView? = null
+    private var retryBtn: Button? = null
     private var token = 0
 
     private val palette = listOf(
@@ -61,7 +65,6 @@ class PlatformsHomeActivity : AppCompatActivity() {
         }
         container.addView(tv("🏫 منصاتي", 22f, true))
         container.addView(tv("جارٍ التحميل...", 14f))
-        TeacherGuideActivity.openAutoIfFirstTime(this)
         secure()
     }
 
@@ -70,24 +73,73 @@ class PlatformsHomeActivity : AppCompatActivity() {
         if (root.isNotEmpty()) load()
     }
 
-    // ربط حساب المدرس بالجهاز (لازم قبل إنشاء أي منصة)
+    // ---------- ربط الحساب بالجهاز (بيعرض السبب الحقيقي لو فشل) ----------
+    private fun setStatus(s: String, ok: Boolean) {
+        status = s
+        ownerOk = ok
+        tvStatus?.text = s
+        tvStatus?.setTextColor(if (ok) 0xFF1B5E20.toInt() else 0xFFB71C1C.toInt())
+        retryBtn?.visibility = if (ok) View.GONE else View.VISIBLE
+    }
+
     private fun secure() {
-        AuthGate.ensure { ok ->
-            if (!ok) {
-                Toast.makeText(this, "تعذّر تسجيل الدخول الآمن:\n" + AuthGate.lastError, Toast.LENGTH_LONG).show()
+        setStatus("⏳ بتأكد من حسابك...", false)
+        AuthGate.ensure { ready ->
+            val uid = AuthGate.uid()
+            if (!ready || uid.isEmpty()) {
+                setStatus(
+                    "❌ تسجيل الدخول المجهول فشل: ${AuthGate.lastError}\n" +
+                        "غالبًا App Check متفعّل (Enforced) على Authentication، أو الإنترنت ضعيف.",
+                    false
+                )
                 return@ensure
             }
-            TeacherAuth.claim(db, root) { r ->
-                ownerOk = r == "ok"
-                if (r == "other") {
-                    AlertDialog.Builder(this)
-                        .setTitle("⚠️ حسابك مربوط بجهاز تاني")
-                        .setMessage("الحساب ده اتربط بجهاز تاني، فمش هتقدر تشوف بيانات طلابك من هنا. كلّم الإدارة عشان تفك الربط.")
-                        .setPositiveButton("حسنًا", null)
-                        .show()
+            val ref = db.collection("teachers").document(root)
+            ref.get()
+                .addOnSuccessListener { d ->
+                    if (!d.exists()) {
+                        createRoot(uid)
+                        return@addOnSuccessListener
+                    }
+                    val owner = d.getString("ownerUid") ?: ""
+                    when {
+                        owner == uid -> {
+                            setStatus("✅ حسابك مربوط بالجهاز", true)
+                            load()
+                        }
+                        owner.isEmpty() -> ref.update("ownerUid", uid)
+                            .addOnSuccessListener {
+                                setStatus("✅ تم ربط حسابك بالجهاز", true)
+                                load()
+                            }
+                            .addOnFailureListener { setStatus("❌ تعذّر الربط: ${it.message}", false) }
+                        else -> setStatus(
+                            "⚠️ حسابك مربوط بجهاز تاني.\nافتح Firestore ← teachers ← $root وامسح حقل ownerUid، وبعدها اضغط إعادة المحاولة.",
+                            false
+                        )
+                    }
                 }
-            }
+                .addOnFailureListener { setStatus("❌ تعذّر قراءة بيانات المدرس: ${it.message}", false) }
         }
+    }
+
+    // ملف المدرس مش موجود: ننشئه ونربطه بحسابك
+    private fun createRoot(uid: String) {
+        val p = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
+        val data = hashMapOf<String, Any>(
+            "id" to root,
+            "name" to teacherName,
+            "subject" to (p.getString("teacher_subject", "") ?: ""),
+            "phone" to (p.getString("teacher_phone", "") ?: ""),
+            "ownerUid" to uid,
+            "studentsCount" to 0L
+        )
+        db.collection("teachers").document(root).set(data, SetOptions.merge())
+            .addOnSuccessListener {
+                setStatus("✅ اتعمل ملف المدرس وربطنا حسابك", true)
+                load()
+            }
+            .addOnFailureListener { setStatus("❌ تعذّر إنشاء ملف المدرس: ${it.message}", false) }
     }
 
     private fun load() {
@@ -111,7 +163,10 @@ class PlatformsHomeActivity : AppCompatActivity() {
         container.addView(tv("تعذّر التحميل" + (if (err != null) ": $err" else ""), 14f))
         val retry = Button(this)
         retry.text = "🔄 حاول تاني"
-        retry.setOnClickListener { load() }
+        retry.setOnClickListener {
+            secure()
+            load()
+        }
         container.addView(retry)
     }
 
@@ -120,6 +175,18 @@ class PlatformsHomeActivity : AppCompatActivity() {
         container.removeAllViews()
         container.addView(tv("🏫 منصاتي", 22f, true))
         container.addView(tv("مرحباً أستاذ $teacherName 👋 اختار المنصة اللي عايز تشتغل عليها.", 13f))
+
+        val st = tv(status, 12f)
+        st.setTextColor(if (ownerOk) 0xFF1B5E20.toInt() else 0xFFB71C1C.toInt())
+        tvStatus = st
+        container.addView(st)
+        val rb = Button(this)
+        rb.isAllCaps = false
+        rb.text = "🔄 إعادة محاولة ربط الحساب"
+        rb.visibility = if (ownerOk) View.GONE else View.VISIBLE
+        rb.setOnClickListener { secure() }
+        retryBtn = rb
+        container.addView(rb)
 
         platforms.forEachIndexed { i, p -> container.addView(card(p, i)) }
 
@@ -133,17 +200,15 @@ class PlatformsHomeActivity : AppCompatActivity() {
         container.addView(tv("🛠️ أدواتي العامة", 18f, true))
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
-        listOf<Pair<String, () -> Unit>>(
-            "🖊️ السبورة الذكية" to { startActivity(Intent(this, WhiteboardActivity::class.java)) },
-            "🗂️ ملفاتي" to { startActivity(Intent(this, TeacherLibraryActivity::class.java)) },
-            "📘 تعليمات التطبيق" to { TeacherGuideActivity.openManual(this) }
-        ).forEach { (label, action) ->
+        listOf<Pair<String, Class<*>>>(
+            "🖊️ السبورة الذكية" to WhiteboardActivity::class.java,
+            "🗂️ ملفاتي" to TeacherLibraryActivity::class.java
+        ).forEach { (label, cls) ->
             val b = Button(this)
             b.isAllCaps = false
             b.text = label
-            b.textSize = 12f
             b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            b.setOnClickListener { action() }
+            b.setOnClickListener { startActivity(Intent(this, cls)) }
             row.addView(b)
         }
         container.addView(row)
@@ -212,7 +277,12 @@ class PlatformsHomeActivity : AppCompatActivity() {
     private fun platformDialog(existing: TeacherPlatforms.Platform?) {
         if (existing == null) {
             if (!ownerOk) {
-                toast("لسه بتأكد من حسابك، جرّب بعد ثواني. لو الرسالة اتكررت كلّم الإدارة")
+                AlertDialog.Builder(this)
+                    .setTitle("حسابك لسه مش مربوط")
+                    .setMessage(status)
+                    .setPositiveButton("إعادة المحاولة") { _, _ -> secure() }
+                    .setNegativeButton("إغلاق", null)
+                    .show()
                 return
             }
             if (platforms.size >= 10) {
@@ -234,11 +304,11 @@ class PlatformsHomeActivity : AppCompatActivity() {
         box.addView(tv("السنة الدراسية", 14f, true))
         val rg = RadioGroup(this)
         TeacherPlatforms.grades.forEach { g ->
-            val rb = RadioButton(this)
-            rb.id = View.generateViewId()
-            rb.text = g
-            rg.addView(rb)
-            if (existing?.grade == g) rg.check(rb.id)
+            val rbt = RadioButton(this)
+            rbt.id = View.generateViewId()
+            rbt.text = g
+            rg.addView(rbt)
+            if (existing?.grade == g) rg.check(rbt.id)
         }
         box.addView(rg)
 
@@ -261,12 +331,16 @@ class PlatformsHomeActivity : AppCompatActivity() {
                         else -> {
                             d.dismiss()
                             if (existing == null) {
-                                TeacherPlatforms.create(this, db, root, teacherName, name, grade) { ok, _ ->
+                                TeacherPlatforms.create(this, db, root, teacherName, name, grade) { ok, err ->
                                     if (ok) {
                                         toast("اتعملت المنصة ✅ افتحها وحدد كود لطلابها")
                                         load()
                                     } else {
-                                        Toast.makeText(this, "تعذّر إنشاء المنصة. لو اشتراكك منتهي جدده الأول", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(
+                                            this,
+                                            "تعذّر إنشاء المنصة: ${err ?: ""}\nلو اشتراكك منتهي جدده الأول",
+                                            Toast.LENGTH_LONG
+                                        ).show()
                                     }
                                 }
                             } else {
