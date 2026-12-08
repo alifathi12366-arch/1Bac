@@ -161,6 +161,9 @@
         <activity android:name=".TeacherLiveActivity" android:exported="false" />
         <activity android:name=".PlatformScheduleActivity" android:exported="false" />
 <activity android:name=".StudentLiveActivity" android:exported="false" />
+        <activity android:name=".AiHubActivity" android:exported="false" />
+<activity android:name=".AiLessonPlanActivity" android:exported="false" />
+<activity android:name=".AiChatActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity
     android:name=".FlashcardTeacherHomeActivity"
     android:exported="false" />
