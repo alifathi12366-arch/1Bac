@@ -103,6 +103,7 @@ class DailyChallengeActivity : AppCompatActivity() {
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         fmt.timeZone = TimeZone.getTimeZone("Africa/Cairo")
         today = fmt.format(date)
+        QBankStore.archivePreviousDays(this, today)
         checkAttempt()
     }
 
@@ -142,6 +143,21 @@ class DailyChallengeActivity : AppCompatActivity() {
                 return@addOnSuccessListener
             }
             questions = parsed
+            val daySubject = subject.trim().ifEmpty { "عام" }
+            QBankStore.cacheDailyQuestions(
+                this,
+                today,
+                parsed.map { q ->
+                    QBankStore.CachedDailyQuestion(
+                        subject = daySubject,
+                        text = q.text,
+                        options = q.options,
+                        correctIndex = q.correct,
+                        explanation = q.explanation
+                    )
+                }
+            )
+
             val gradeLine = if (isPrep3) "المرحلة: الصف الثالث الإعدادي\n" else ""
             val rules = "${gradeLine}المادة: $subject\n" +
                 "عدد الأسئلة: ${questions.size}، ولكل سؤال $timerSeconds ثانية.\n" +
@@ -217,7 +233,19 @@ class DailyChallengeActivity : AppCompatActivity() {
         val isCorrect = chosen == q.correct
         if (isCorrect) score++
 
-        QBankStore.save(this, today, q.text, isCorrect, if (chosen >= 0) q.options[chosen] else "")
+        val chosenText = if (chosen >= 0) q.options[chosen] else ""
+        val daySubject = subject.trim().ifEmpty { "عام" }
+        QBankStore.saveFullQuestion(
+            this,
+            today,
+            daySubject,
+            q.text,
+            q.options,
+            q.correct,
+            q.explanation,
+            isCorrect,
+            chosenText
+        )
 
         optionButtons.forEach { it.isEnabled = false }
         optionButtons[q.correct].backgroundTintList = ColorStateList.valueOf(Color.parseColor("#2E7D32"))
@@ -262,15 +290,14 @@ class DailyChallengeActivity : AppCompatActivity() {
         ))
 
         if (score > 0) {
-    val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
-    PointsManager.addPoints(prefs, score)
-    val weekKey = LeaderboardManager.getCurrentWeekKey()
-    val weekPrefKey = "week_points_$weekKey"
-    val weekPoints = prefs.getInt(weekPrefKey, 0) + score
-    prefs.edit().putInt(weekPrefKey, weekPoints).apply()
-    LeaderboardManager.submitScore(studentKey, studentName, weekPoints, isPrep3)
+            val prefs = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
+            PointsManager.addPoints(prefs, score)
+            val weekKey = LeaderboardManager.getCurrentWeekKey()
+            val weekPrefKey = "week_points_$weekKey"
+            val weekPoints = prefs.getInt(weekPrefKey, 0) + score
+            prefs.edit().putInt(weekPrefKey, weekPoints).apply()
+            LeaderboardManager.submitScore(studentKey, studentName, weekPoints, isPrep3)
         }
-        
 
         val perfect = !forced && total > 0 && score == total
         val title = when {
