@@ -370,6 +370,18 @@ class TeacherDashboardActivity : AppCompatActivity() {
 
         row = newRow()
         addCard(
+            row, "الكورسات والفيديوهات", "فيديوهات يوتيوب وكل درس عليه امتحان",
+            null, "🎬", "#4F46E5", "#312E81", "#6366F1",
+            dark = true
+        ) { open(CourseTeacherHomeActivity::class.java) }
+        addCard(
+            row, "الواجبات", "اكتب واجب و ارفعه لطلابك ، وتابع مين سلّم ومين لأ",
+            null, "📚", "#0EA5E9", "#0369A1", "#0284C7",
+            dark = true
+        ) { open(HomeworkTeacherHomeActivity::class.java) }
+
+        row = newRow()
+        addCard(
             row, "رسائل لطلابي", "اكتب رسالة تظهر لطلابك ",
             null, "📢", "#CDF2E5", "#BDEBE3", "#1FAE7C"
         ) { open(TeacherPublishActivity::class.java) }
@@ -380,53 +392,54 @@ class TeacherDashboardActivity : AppCompatActivity() {
 
         row = newRow()
         addCard(
+            row, "المساعد الذكي", "أسئلة من نص الدرس أو صوره بالذكاء الاصطناعي",
+            null, "🤖", "#14B8A6", "#0F766E", "#0D9488",
+            dark = true
+        ) { open(AiHubActivity::class.java) }
+        addCard(
             row, "التحديات", "أنشئ تحدي جديد لطلابك",
             spr(124, 551, 148, 157), null, "#FFD9EE", "#FDC4E6", "#E5365A"
         ) { open(AddTeacherChallengeActivity::class.java) }
+
+        row = newRow()
         addCard(
             row, "تحدياتي ونتائجها", "تابع نتائج التحديات",
             spr(573, 325, 156, 165), null, "#FCE9C8", "#FDDA96", "#F08A24"
         ) { open(TeacherChallengesActivity::class.java) }
-
-        row = newRow()
         addCard(
             row, "الألعاب", "دوري الأبطال وعجلة الحظ والمزيد",
             null, "🎮", "#D2F6DE", "#B9EFCD", "#2F7BD8"
         ) { open(GamesHubActivity::class.java) }
+
+        row = newRow()
         addCard(
             row, "تكريم طلابي", "كافئ الطلاب المميزين",
             spr(0, 551, 120, 160), null, "#FFF1C9", "#FFE08A", "#B8860B"
         ) { open(HonorActivity::class.java) }
-
-        row = newRow()
-                addCard(
+        addCard(
             row, "جدول وحضور المنصة", "مواعيد الحصص وسجل الحضور والغياب",
             spr(308, 715, 151, 125), null, "#E3D8FE", "#D0BCFC", "#6A3CD6"
         ) { open(PlatformScheduleActivity::class.java) }
+
+        row = newRow()
         addCard(
             row, "أكتر الأسئلة غلطًا", "راجع الأخطاء الشائعة",
             null, "❌", "#FDE8DC", "#FDD5BD", "#E5413A"
         ) { open(ExamAnalysisActivity::class.java) }
-
-        row = newRow()
         addCard(
             row, "بنك أسئلتي", "أضف أسئلتك الخاصة",
             null, "🏦", "#D2F6DE", "#B9EFCD", "#2F7BD8"
         ) { open(QuestionBankActivity::class.java) }
+
+        row = newRow()
         addCard(
             row, "مراجعاتي", "تابع مراجعاتك المنشورة",
             null, "📘", "#D3E8FF", "#BEDDFD", "#2F6BEA"
         ) { open(ReviewListActivity::class.java) }
-
-        row = newRow()
         addCard(
             row, "أسئلة الطلاب", "اقرأ أسئلتهم وردّ عليهم",
             spr(140, 715, 164, 128), null, "#FFD9EE", "#FDC4E6", "#E5365A"
         ) { open(TeacherQuestionsActivity::class.java) }
-        addCard(
-            row, "ملفي الشخصي", "نبذتك وواتساب",
-            null, "👤", "#E7E2FE", "#D6CEFB", "#4B3FD1"
-        ) { open(TeacherProfileActivity::class.java) }
 
         row = newRow()
         addCard(
@@ -440,30 +453,13 @@ class TeacherDashboardActivity : AppCompatActivity() {
 
         row = newRow()
         addCard(
-            row, "الكورسات والفيديوهات", "فيديوهات يوتيوب وكل درس عليه امتحان",
-            null, "🎬", "#4F46E5", "#312E81", "#6366F1",
-            dark = true
-        ) { open(CourseTeacherHomeActivity::class.java) }
-
-        row = newRow()
-        addCard(
-            row, "الواجبات", "اكتب واجب و ارفعه لطلابك ، وتابع مين سلّم ومين لأ",
-            null, "📚", "#0EA5E9", "#0369A1", "#0284C7",
-            dark = true
-        ) { open(HomeworkTeacherHomeActivity::class.java) }
-
-        row = newRow()
-        addCard(
-            row, "المساعد الذكي", "أسئلة من نص الدرس أو صوره بالذكاء الاصطناعي",
-            null, "🤖", "#14B8A6", "#0F766E", "#0D9488",
-            dark = true
-                ) { open(AiHubActivity::class.java) }
-
-        row = newRow()
-        addCard(
             row, "متابعة الدفع", "مين دفع ومين ميعاده قرب ومين اتأخر",
             null, "💰", "#FFF1C9", "#FFE08A", "#B8860B"
         ) { open(PaymentsActivity::class.java) }
+        addCard(
+            row, "متابعة الطلاب", "حضور ودرجات كل طالب وترتيب المنصة",
+            null, "📊", "#D3E8FF", "#BEDDFD", "#2F6BEA"
+        ) { open(GroupStatsActivity::class.java) }
 
         row = newRow()
         addCard(
@@ -471,24 +467,23 @@ class TeacherDashboardActivity : AppCompatActivity() {
             null, "🖊️", "#7A33E0", "#4F1AA0", "#5A2BC8",
             dark = true
         ) { open(WhiteboardActivity::class.java) }
-
-        row = newRow()
         addCard(
             row, "ملفاتي", "كتبك ومذكراتك وملفاتك وابحث فيها بعنوان",
             null, "🗂️", "#E0F2FE", "#BAE6FD", "#0284C7"
         ) { open(TeacherLibraryActivity::class.java) }
-                row = newRow()
-        addCard(
-            row, "متابعة الطلاب", "حضور ودرجات كل طالب وترتيب المنصة",
-            null, "📊", "#D3E8FF", "#BEDDFD", "#2F6BEA"
-        ) { open(GroupStatsActivity::class.java) }
-                row = newRow()
+
+        row = newRow()
         addCard(
             row, "حصة أونلاين", "زووم أو جوجل ميت لطلاب المنصة",
             null, "🎥", "#FDE2E4", "#FBC4CB", "#E5365A"
         ) { open(TeacherLiveActivity::class.java) }
+        addCard(
+            row, "ملفي الشخصي", "نبذتك وواتساب",
+            null, "👤", "#E7E2FE", "#D6CEFB", "#4B3FD1"
+        ) { open(TeacherProfileActivity::class.java) }
     }
-        // أي صف فيه كارت واحد بس: نضيف مساحة فاضية جنبه عشان يبقى بنفس حجم باقي الكروت
+
+    // أي صف فيه كارت واحد بس: نضيف مساحة فاضية جنبه عشان يبقى بنفس حجم باقي الكروت
     private fun fixRows() {
         for (i in 0 until grid.childCount) {
             val r = grid.getChildAt(i) as? LinearLayout ?: continue
