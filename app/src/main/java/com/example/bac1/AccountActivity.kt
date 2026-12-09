@@ -10,10 +10,12 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import com.google.firebase.firestore.FirebaseFirestore
 
 class AccountActivity : AppCompatActivity() {
 
     private var activeAssistantPerms: Set<String>? = null
+    private val db: FirebaseFirestore by lazy { FirebaseFirestore.getInstance() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -88,7 +90,7 @@ class AccountActivity : AppCompatActivity() {
                     .setNegativeButton("إلغاء", null)
                     .show()
             } else {
-                showAssistantLoginDialog()
+                checkAssistantAccessAndOpen(studentId)
             }
             true
         }
@@ -96,6 +98,28 @@ class AccountActivity : AppCompatActivity() {
         facebookButton.setOnClickListener {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.facebook.com/share/1F8T5LvFYz/"))
             startActivity(intent)
+        }
+    }
+
+    private fun checkAssistantAccessAndOpen(studentId: String) {
+        AuthGate.ensure { _ ->
+            db.collection("config")
+                .document("assistant_access")
+                .get()
+                .addOnSuccessListener { doc ->
+                    val allowedIds = (doc.get("allowedStudentIds") as? List<*>)
+                        ?.mapNotNull { it?.toString()?.trim() }
+                        ?.toSet()
+                        ?: emptySet()
+
+                    val allowedByDoc = doc.getBoolean("enabledFor_$studentId") == true
+                    if (studentId in allowedIds || allowedByDoc) {
+                        showAssistantLoginDialog()
+                    }
+                }
+                .addOnFailureListener {
+                    // لا نفتح نافذة المساعد لأي شخص غير مصرح له
+                }
         }
     }
 
