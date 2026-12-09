@@ -14,6 +14,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.google.firebase.firestore.FirebaseFirestore
+import java.util.Calendar
 
 class LeagueActivity : AppCompatActivity() {
 
@@ -66,11 +67,29 @@ class LeagueActivity : AppCompatActivity() {
         loadLeagueScreen()
     }
 
+    private fun isAfterSaturdayCutoff(): Boolean {
+        val cal = Calendar.getInstance()
+        val dayOfWeek = cal.get(Calendar.DAY_OF_WEEK)
+        // في Calendar: الأحد = 1 ... السبت = 7
+        // لو التسجيل متاح لحد نهاية يوم السبت، فأي يوم بعد السبت (الأحد حتى الجمعة) يُعد خارج نافذة الأسبوع المنتهي أو للأسبوع القادم
+        return !LeagueTime.isRegistrationOpenForCurrentWeek() && dayOfWeek != Calendar.SATURDAY
+    }
+
+    private fun isWithinAllowedMatchHours(millis: Long): Boolean {
+        if (millis <= 0L) return true
+        val cal = Calendar.getInstance().apply { timeInMillis = millis }
+        val hour = cal.get(Calendar.HOUR_OF_DAY)
+        val minute = cal.get(Calendar.MINUTE)
+        // من الساعة 8:00 صباحاً حتى الساعة 10:00 مساءً (22:00)
+        return (hour in 8..21) || (hour == 22 && minute == 0)
+    }
+
     private fun loadLeagueScreen() {
         rootContainer.removeAllViews()
 
         val weekKey = LeagueTime.currentWeekKey()
         val gradeLabel = if (studentGrade == TeacherPlatforms.FIRST) "أولى ثانوي" else "تالتة إعدادي"
+        val regOpenCurrent = LeagueTime.isRegistrationOpenForCurrentWeek()
 
         val titleTv = TextView(this).apply {
             text = "🏆 دوري أبطال تعليمنا"
@@ -89,16 +108,25 @@ class LeagueActivity : AppCompatActivity() {
         rootContainer.addView(titleTv)
         rootContainer.addView(subTv)
 
+        val defaultBtnText = if (regOpenCurrent) {
+            "⚡ الانضمام لدوري هذا الأسبوع (متاح حتى السبت)"
+        } else {
+            "📅 التسجيل في دوري الأسبوع القادم (يبدأ الأحد)"
+        }
+
         val joinBtn = Button(this).apply {
-            text = if (LeagueTime.isRegistrationOpenForCurrentWeek()) {
-                "⚡ الانضمام لدوري هذا الأسبوع"
-            } else {
-                "📅 التسجيل في دوري الأسبوع القادم"
-            }
+            text = defaultBtnText
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#059669"))
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            setOnClickListener {
+            setBackgroundColor(Color.parseColor(if (regOpenCurrent) "#059669" else "#2563EB"))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setOnClickListener { btn ->
+                // استجابة بصرية فورية عند الضغط
+                btn.animate().scaleX(0.96f).scaleY(0.96f).setDuration(80).withEndAction {
+                    btn.animate().scaleX(1f).scaleY(1f).setDuration(100).start()
+                }.start()
+
                 if (studentId.isBlank()) {
                     Toast.makeText(
                         this@LeagueActivity,
@@ -107,12 +135,36 @@ class LeagueActivity : AppCompatActivity() {
                     ).show()
                     return@setOnClickListener
                 }
-                isEnabled = false
+
+                val isForNextWeek = !LeagueTime.isRegistrationOpenForCurrentWeek()
+                btn.isEnabled = false
+                text = "⏳ جارٍ تسجيلك..."
+                Toast.makeText(
+                    this@LeagueActivity,
+                    if (isForNextWeek) "جارٍ تسجيلك في دوري الأسبوع القادم..." else "جارٍ تسجيلك في الدوري...",
+                    Toast.LENGTH_SHORT
+                ).show()
+
                 AuthGate.ensure { _ ->
                     LeagueManager.registerStudent(this@LeagueActivity, studentId, studentName, studentGrade) { ok, msg ->
-                        isEnabled = true
-                        Toast.makeText(this@LeagueActivity, msg, Toast.LENGTH_LONG).show()
-                        if (ok) loadLeagueScreen()
+                        btn.isEnabled = true
+                        text = defaultBtnText
+
+                        val finalMessage = if (ok && isForNextWeek) {
+                            "تم تسجيلك في دوري الأسبوع القادم بنجاح 📅\nالدوري يبدأ يوم الأحد، وتُقام المباريات من 8:00 ص إلى 10:00 م."
+                        } else {
+                            msg
+                        }
+
+                        Toast.makeText(this@LeagueActivity, finalMessage, Toast.LENGTH_LONG).show()
+                        if (ok) {
+                            AlertDialog.Builder(this@LeagueActivity)
+                                .setTitle(if (isForNextWeek) "📅 تم التسجيل للأسبوع القادم" else "✅ تم التسجيل بنجاح")
+                                .setMessage(finalMessage)
+                                .setPositiveButton("تمام", null)
+                                .show()
+                            loadLeagueScreen()
+                        }
                     }
                 }
             }
@@ -120,7 +172,9 @@ class LeagueActivity : AppCompatActivity() {
         rootContainer.addView(joinBtn)
 
         val rulesTv = TextView(this).apply {
-            text = "• الفوز = 3 نقط  • التعادل = نقطة  • الخسارة = 0\n" +
+            text = "• التسجيل متاح حتى يوم السبت، ويبدأ الدوري يوم الأحد (أي تسجيل بعد السبت يكون للأسبوع القادم)\n" +
+                "• مواعيد المباريات من الساعة 8:00 صباحًا حتى الساعة 10:00 مساءً\n" +
+                "• الفوز = 3 نقط  • التعادل = نقطة  • الخسارة = 0\n" +
                 "• المباراة: 10 أسئلة عشوائية في 15 دقيقة (بدون سكرين شوت أو خروج وعودة)\n" +
                 "• التأخر عن الموعد بأكثر من 15 دقيقة لا يُحتسب لصاحبه"
             textSize = 12f
@@ -215,8 +269,12 @@ class LeagueActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
         }
 
+        val hourNote = if (!match.isBye && !isWithinAllowedMatchHours(match.scheduledStartMillis)) {
+            " (يُحدّث ضمن 8 ص - 10 م)"
+        } else ""
+
         val timeTv = TextView(this).apply {
-            text = "⏰ الموعد: ${LeagueTime.formatMatchTime(match.scheduledStartMillis)}"
+            text = "⏰ الموعد: ${LeagueTime.formatMatchTime(match.scheduledStartMillis)}$hourNote"
             textSize = 13f
             setTextColor(Color.parseColor("#D1D5DB"))
             setPadding(0, dp(4), 0, dp(4))
