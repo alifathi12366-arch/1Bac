@@ -354,7 +354,7 @@ class MainActivity : AppCompatActivity() {
     }
     
 
-    // الشاشة المبسّطة للسنين غير أولى ثانوي وتالتة إعدادي: منصات المدرسين بس
+    // الشاشة المبسّطة لمرحلة "أخرى": منصات المدرسين + الأدوات العامة
     private fun buildLiteGrid() {
         var row = newRow()
         addCard(
@@ -368,10 +368,35 @@ class MainActivity : AppCompatActivity() {
 
         row = newRow()
         addCard(
+            row, "المدرس الذكي", "اسأل وذاكر بالذكاء الاصطناعي",
+            null, "🤖", "#D3E8FF", "#BEDDFD", "#2F6BEA"
+        ) { open(AiHubActivity::class.java) }
+        addCard(
+            row, "المكتبة", "كتبك ومذكراتك وملفاتك",
+            null, "📚", "#FCE9C8", "#FDDA96", "#F08A24"
+        ) { open(StudyToolsActivity::class.java) } // غيّر الكلاس لو عندك Activity خاصة بالمكتبة
+
+        row = newRow()
+        addCard(
+            row, "كلمات إنجليزي", "احفظ وتدرب على الكلمات",
+            null, "🔤", "#FFD9EE", "#FDC4E6", "#E5365A"
+        ) { open(StudyToolsActivity::class.java) } // غيّر الكلاس لاسم شاشة كلمات الإنجليزي عندك
+        addCard(
+            row, "مهامي", "نظّم مهامك اليومية",
+            null, "✅", "#D2F6DE", "#B9EFCD", "#2F7BD8"
+        ) { open(StudyToolsActivity::class.java) } // غيّر الكلاس لاسم شاشة مهامي عندك
+
+        row = newRow()
+        addCard(
+            row, "مؤقت التركيز", "ركّز في مذاكرتك بدون تشتيت",
+            null, "⏱️", "#E3D8FE", "#D0BCFC", "#6A3CD6"
+        ) { open(StudyToolsActivity::class.java) } // غيّر الكلاس لاسم شاشة مؤقت التركيز عندك
+        addCard(
             row, "اقتراح او شكوي", "رأيك يهمنا",
             spr(140, 715, 164, 128), null, "#FDE8DC", "#FDD5BD", "#E5413A"
         ) { open(SuggestionActivity::class.java) }
     }
+    
 
     // ---------- الشريط السفلي ----------
     private fun setupNav() {
