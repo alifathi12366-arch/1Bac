@@ -35,15 +35,42 @@ object ChallengeManager {
     private fun fail(msg: String): Nothing =
         throw FirebaseFirestoreException(msg, FirebaseFirestoreException.Code.ABORTED)
 
+    private fun normalizeSubject(raw: String): String {
+        return raw.trim()
+            .replace(Regex("\\s+"), " ")
+            .replace(Regex("[\\u064B-\\u065F\\u0670]"), "")
+            .replace('أ', 'ا')
+            .replace('إ', 'ا')
+            .replace('آ', 'ا')
+            .replace('ى', 'ي')
+            .replace('ة', 'ه')
+            .lowercase()
+    }
+
+    private fun findSubjectEntries(
+        grouped: Map<String, List<QBankStore.BankEntry>>,
+        subject: String
+    ): List<QBankStore.BankEntry> {
+        val target = normalizeSubject(subject)
+        if (target.isEmpty() || target == normalizeSubject("عشوائي")) {
+            return grouped.values.flatten()
+        }
+
+        val exact = grouped.entries.firstOrNull { normalizeSubject(it.key) == target }
+        if (exact != null && exact.value.isNotEmpty()) return exact.value
+
+        val containsMatch = grouped.entries.firstOrNull {
+            val k = normalizeSubject(it.key)
+            k.isNotEmpty() && (k.contains(target) || target.contains(k))
+        }
+        return containsMatch?.value ?: emptyList()
+    }
+
     fun availableBankCount(ctx: Context, subject: String): Int {
         val grouped = QBankStore.groupedBySubject(ctx)
         if (grouped.isEmpty()) return 0
-        return if (subject == "عشوائي" || subject.isBlank()) {
-            grouped.values.sumOf { it.size }
-        } else {
-            val matched = grouped.entries.firstOrNull { it.key.equals(subject.trim(), ignoreCase = true) }
-            matched?.value?.size ?: 0
-        }
+        val pool = findSubjectEntries(grouped, subject)
+        return pool.count { it.text.isNotBlank() && it.options.size >= 2 && it.correctIndex in it.options.indices }
     }
 
     fun pickBankQuestions(
@@ -54,13 +81,7 @@ object ChallengeManager {
         val grouped = QBankStore.groupedBySubject(ctx)
         if (grouped.isEmpty()) return emptyList()
 
-        val pool: List<QBankStore.BankEntry> = if (subject == "عشوائي" || subject.isBlank()) {
-            grouped.values.flatten()
-        } else {
-            val matched = grouped.entries.firstOrNull { it.key.equals(subject.trim(), ignoreCase = true) }
-            matched?.value ?: emptyList()
-        }
-
+        val pool = findSubjectEntries(grouped, subject)
         val valid = pool.filter { it.text.isNotBlank() && it.options.size >= 2 && it.correctIndex in it.options.indices }
         if (valid.isEmpty()) return emptyList()
 
