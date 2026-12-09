@@ -5,9 +5,6 @@ import android.os.Handler
 import android.os.Looper
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.OutputStreamWriter
-import java.net.HttpURLConnection
-import java.net.URL
 
 object AiTeacherManager {
 
@@ -33,8 +30,6 @@ object AiTeacherManager {
         val answer: String
     )
 
-    private const val PREFS_NAME = "bac1_prefs"
-    private const val KEY_API = "gemini_api_key"
     private const val NOTES_PREFS = "bac1_ai_notes"
     private const val KEY_NOTES = "notes_json"
 
@@ -66,22 +61,8 @@ object AiTeacherManager {
             return
         }
 
-                val prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val prefKey = prefs.getString(KEY_API, "")?.trim().orEmpty()
-        val buildConfigKey = try {
-            BuildConfig::class.java.getField("GEMINI_API_KEY").get(null)?.toString()?.trim().orEmpty()
-        } catch (_: Exception) {
-            ""
-        }
-        val apiKey = if (prefKey.isNotEmpty()) prefKey else buildConfigKey
-
-        if (apiKey.isEmpty()) {
-            onResult(null, "مفتاح Gemini غير موجود في إعدادات التطبيق (gemini_api_key)")
-            return
-        }
-        
         val stageName = if (Grade.isPrep3(ctx)) "الثالث الإعدادي" else "الأول الثانوي"
-        val systemPrompt = """
+        val combinedPrompt = """
             أنت "مدرس AI" داخل تطبيق تعليمنا للطلاب في مصر.
             مرحلة الطالب: $stageName.
             المجال أو المادة: $subject.
@@ -90,68 +71,15 @@ object AiTeacherManager {
             - رد بالعربية الواضحة والودودة والمباشرة، ولو السؤال باللغة الإنجليزية أو عن مادة إنجليزية وضح المصطلحات الإنجليزية بجانب الشرح العربي.
             - أجب عن أي سؤال يسأله الطالب بجدية وفائدة سواء كان درساً، مسألة، فكرة، ترجمة، أو نصيحة مذاكرة.
             - تجنب الحشو الطويل واجعل التنسيق مريحاً للقراءة على شاشة الموبايل.
+
+            سؤال الطالب:
+            $cleanQ
         """.trimIndent()
 
         Thread {
             try {
-                val payload = JSONObject().apply {
-                    put(
-                        "system_instruction",
-                        JSONObject().put(
-                            "parts",
-                            JSONArray().put(JSONObject().put("text", systemPrompt))
-                        )
-                    )
-                    put(
-                        "contents",
-                        JSONArray().put(
-                            JSONObject().put(
-                                "parts",
-                                JSONArray().put(JSONObject().put("text", cleanQ))
-                            )
-                        )
-                    )
-                }.toString()
-
-                val endpoint =
-                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey"
-                val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                    doOutput = true
-                    connectTimeout = 20000
-                    readTimeout = 35000
-                }
-
-                OutputStreamWriter(conn.outputStream, "UTF-8").use { it.write(payload) }
-
-                val code = conn.responseCode
-                if (code !in 200..299) {
-                    val errBody = try {
-                        conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    } catch (_: Exception) {
-                        ""
-                    }
-                    throw IllegalStateException("تعذّر الاتصال بالمدرس الآن (كود $code) ${errBody.take(120)}")
-                }
-
-                val rawResp = conn.inputStream.bufferedReader().use { it.readText() }
-                val parts = JSONObject(rawResp)
-                    .optJSONArray("candidates")?.optJSONObject(0)
-                    ?.optJSONObject("content")?.optJSONArray("parts")
-
-                val sb = StringBuilder()
-                if (parts != null) {
-                    for (i in 0 until parts.length()) {
-                        val t = parts.optJSONObject(i)?.optString("text").orEmpty()
-                        if (t.isNotBlank()) {
-                            if (sb.isNotEmpty()) sb.append("\n")
-                            sb.append(t)
-                        }
-                    }
-                }
-
-                val finalAnswer = sb.toString().trim()
+                // استدعاء نفس GeminiClient المستخدم في جزء المدرس
+                val finalAnswer = GeminiClient.generateText(ctx, combinedPrompt).trim()
                 if (finalAnswer.isEmpty()) {
                     throw IllegalStateException("لم يصل رد واضح من المدرس، جرّب صياغة السؤال بشكل أوضح.")
                 }
