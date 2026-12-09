@@ -94,14 +94,24 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---------- الهيدر ----------
+        private fun isOtherGrade(): Boolean {
+        val g = getSharedPreferences("bac1_prefs", MODE_PRIVATE).getString("student_grade", "") ?: ""
+        return g == "أخرى" || (!isFirstSec() && !Grade.isPrep3(this))
+    }
+
     private fun setupHeader() {
         findViewById<ImageView>(R.id.ivLogo).setImageResource(R.drawable.taalimna_logo)
-            val ivBanner = findViewById<ImageView>(R.id.ivBanner)
-        ivBanner.setImageResource(
-            if (Grade.isPrep3(this)) R.drawable.banner_3prep else R.drawable.banner_1sec
-        )
+        val ivBanner = findViewById<ImageView>(R.id.ivBanner)
+        val isOther = isOtherGrade()
 
-
+        if (isOther) {
+            ivBanner.visibility = View.GONE
+        } else {
+            ivBanner.visibility = View.VISIBLE
+            ivBanner.setImageResource(
+                if (Grade.isPrep3(this)) R.drawable.banner_3prep else R.drawable.banner_1sec
+            )
+        }
 
         val welcomeCard = findViewById<LinearLayout>(R.id.welcomeStageCard)
         val cardBg = GradientDrawable(
@@ -114,16 +124,17 @@ class MainActivity : AppCompatActivity() {
         val tvWelcome = findViewById<TextView>(R.id.tvWelcomeTitle)
         val tvSubtitle = findViewById<TextView>(R.id.tvStageSubtitle)
         tvWelcome.text = "مرحباً بك في تعليمنا"
-        tvSubtitle.text = if (Grade.isPrep3(this)) {
-            "استعد للتفوق في الشهادة الإعدادية"
-        } else {
-            "استعد للتفوق في أولى بكالوريا"
+        tvSubtitle.text = when {
+            isOther -> "منصاتك التعليمية وأدواتك اليومية"
+            Grade.isPrep3(this) -> "استعد للتفوق في الشهادة الإعدادية"
+            else -> "استعد للتفوق في أولى بكالوريا"
         }
 
         val avatar = findViewById<ImageView>(R.id.ivAvatar)
         avatar.setImageBitmap(spr(583, 551, 139, 139))
         avatar.setOnClickListener { open(AccountActivity::class.java) }
     }
+    
 
     // ---------- الكروت ----------
     private fun newRow(): LinearLayout {
