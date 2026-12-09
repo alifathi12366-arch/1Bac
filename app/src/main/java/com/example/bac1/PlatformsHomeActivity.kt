@@ -200,18 +200,41 @@ class PlatformsHomeActivity : AppCompatActivity() {
         container.addView(tv("🛠️ أدواتي العامة", 18f, true))
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
-        listOf<Pair<String, Class<*>>>(
-            "🖊️ السبورة الذكية" to WhiteboardActivity::class.java,
-            "🗂️ ملفاتي" to TeacherLibraryActivity::class.java
-        ).forEach { (label, cls) ->
+        listOf<Triple<String, Class<*>?, (() -> Unit)?>>(
+            Triple("🖊️ السبورة الذكية", WhiteboardActivity::class.java, null),
+            Triple("🗂️ ملفاتي", TeacherLibraryActivity::class.java, null),
+            Triple("📌 تعليمات", null) { showTeacherInstructionsDialog() }
+        ).forEach { (label, cls, action) ->
             val b = Button(this)
             b.isAllCaps = false
             b.text = label
-            b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            b.setOnClickListener { startActivity(Intent(this, cls)) }
+            b.textSize = 13f
+            b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                setMargins(dp(2), 0, dp(2), 0)
+            }
+            b.setOnClickListener {
+                if (action != null) action()
+                else if (cls != null) startActivity(Intent(this, cls))
+            }
             row.addView(b)
         }
         container.addView(row)
+    }
+
+    private fun showTeacherInstructionsDialog() {
+        val msg = """
+            • كل منصة ليها كود طلاب خاص بيها؛ افتح المنصة وحدد كود طلابك من الأعلى عشان طلابك يقدروا ينضموا.
+            • تقدر تنشئ أكتر من منصة (حتى 10 منصات) لكل مرحلة دراسية أو مجموعة منفصلة.
+            • داخل كل منصة هتلاقي أدواتك كاملة: الامتحانات، الكورسات، الواجبات، الرسائل، التحديات، والمساعد الذكي.
+            • اضغط مطولاً على أي منصة لتعديل اسمها أو السنة الدراسية.
+            • تأكد من عدم تسجيل الدخول بحسابك على جهاز آخر لأن الحساب يرتبط بجهازك لحماية بيانات طلابك.
+        """.trimIndent()
+
+        AlertDialog.Builder(this)
+            .setTitle("📌 تعليمات استخدام المنصة")
+            .setMessage(msg)
+            .setPositiveButton("فهمت", null)
+            .show()
     }
 
     private fun card(p: TeacherPlatforms.Platform, i: Int): View {
