@@ -92,7 +92,7 @@ object LeagueManager {
                         }
 
                         val batch = db.batch()
-                        val startBase = CalendarBaseHelper.nextSaturdayEveningMillis(weekKey)
+                        val startBase = CalendarBaseHelper.nextSundayMorningMillis(weekKey)
                         val matchSpacingMs = 2 * 60 * 60 * 1000L // ساعتان بين كل جولة
 
                         val mutable = players.toMutableList()
@@ -105,7 +105,8 @@ object LeagueManager {
                         for (i in 0 until mutable.size step 2) {
                             val p1 = mutable[i]
                             val p2 = mutable[i + 1]
-                            val startAt = startBase + (slotIndex / 2) * matchSpacingMs
+                            val rawStart = startBase + (slotIndex / 2) * matchSpacingMs
+                            val startAt = CalendarBaseHelper.clampToAllowedWindow(rawStart)
                             val deadlineAt = startAt + LeagueTime.MATCH_DURATION_MS + LeagueTime.LATE_GRACE_MS
                             val docRef = matchesRef.document()
 
@@ -434,15 +435,45 @@ object LeagueManager {
     private data class Quad(val a: Int, val b: Int, val c: Int, val d: Int)
 
     private object CalendarBaseHelper {
-        fun nextSaturdayEveningMillis(weekKey: String): Long {
+        private const val START_HOUR = 8
+        private const val END_HOUR = 22
+
+        fun clampToAllowedWindow(candidateMillis: Long): Long {
             val cal = Calendar.getInstance(Locale("ar", "EG")).apply {
-                set(Calendar.DAY_OF_WEEK, Calendar.SATURDAY)
-                set(Calendar.HOUR_OF_DAY, 18)
+                timeInMillis = candidateMillis
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+
+            val hour = cal.get(Calendar.HOUR_OF_DAY)
+            val minute = cal.get(Calendar.MINUTE)
+
+            when {
+                hour < START_HOUR -> {
+                    cal.set(Calendar.HOUR_OF_DAY, START_HOUR)
+                    cal.set(Calendar.MINUTE, 0)
+                }
+                hour > END_HOUR || (hour == END_HOUR && minute > 0) -> {
+                    cal.add(Calendar.DAY_OF_YEAR, 1)
+                    cal.set(Calendar.HOUR_OF_DAY, START_HOUR)
+                    cal.set(Calendar.MINUTE, 0)
+                }
+            }
+            return cal.timeInMillis
+        }
+
+        fun nextSundayMorningMillis(weekKey: String): Long {
+            val cal = Calendar.getInstance(Locale("ar", "EG")).apply {
+                firstDayOfWeek = Calendar.SUNDAY
+                set(Calendar.DAY_OF_WEEK, Calendar.SUNDAY)
+                set(Calendar.HOUR_OF_DAY, START_HOUR)
                 set(Calendar.MINUTE, 0)
                 set(Calendar.SECOND, 0)
                 set(Calendar.MILLISECOND, 0)
             }
-            return cal.timeInMillis.coerceAtLeast(System.currentTimeMillis())
+            val base = cal.timeInMillis
+            val now = System.currentTimeMillis()
+            return if (base >= now) base else clampToAllowedWindow(now)
         }
     }
 }
