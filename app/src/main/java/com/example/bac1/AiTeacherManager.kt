@@ -62,7 +62,7 @@ object AiTeacherManager {
         }
 
         val stageName = if (Grade.isPrep3(ctx)) "الثالث الإعدادي" else "الأول الثانوي"
-        val combinedPrompt = """
+        val systemPrompt = """
             أنت "مدرس AI" داخل تطبيق تعليمنا للطلاب في مصر.
             مرحلة الطالب: $stageName.
             المجال أو المادة: $subject.
@@ -71,21 +71,26 @@ object AiTeacherManager {
             - رد بالعربية الواضحة والودودة والمباشرة، ولو السؤال باللغة الإنجليزية أو عن مادة إنجليزية وضح المصطلحات الإنجليزية بجانب الشرح العربي.
             - أجب عن أي سؤال يسأله الطالب بجدية وفائدة سواء كان درساً، مسألة، فكرة، ترجمة، أو نصيحة مذاكرة.
             - تجنب الحشو الطويل واجعل التنسيق مريحاً للقراءة على شاشة الموبايل.
-
-            سؤال الطالب:
-            $cleanQ
         """.trimIndent()
 
         Thread {
             try {
-                // استدعاء نفس GeminiClient المستخدم في جزء المدرس
-                val finalAnswer = GeminiClient.generateText(ctx, combinedPrompt).trim()
-                if (finalAnswer.isEmpty()) {
-                    throw IllegalStateException("لم يصل رد واضح من المدرس، جرّب صياغة السؤال بشكل أوضح.")
-                }
-
-                Handler(Looper.getMainLooper()).post {
-                    onResult(finalAnswer, null)
+                val res = GeminiClient.ask(
+                    system = systemPrompt,
+                    user = cleanQ,
+                    json = false
+                )
+                val finalAnswer = res.text?.trim().orEmpty()
+                if (finalAnswer.isNotEmpty()) {
+                    Handler(Looper.getMainLooper()).post {
+                        onResult(finalAnswer, null)
+                    }
+                } else {
+                    val errMsg = res.error?.takeIf { it.isNotBlank() }
+                        ?: "لم يصل رد واضح من المدرس، جرّب صياغة السؤال بشكل أوضح."
+                    Handler(Looper.getMainLooper()).post {
+                        onResult(null, errMsg)
+                    }
                 }
             } catch (e: Exception) {
                 Handler(Looper.getMainLooper()).post {
