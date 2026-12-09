@@ -209,12 +209,11 @@ class MainActivity : AppCompatActivity() {
             dark = true
         ) { open(JourneyActivity::class.java) }
 
-        addCard(
+    addCard(
     row, "دوري أبطال تعليمنا", "مباريات أسبوعية وتحدي الصدارة",
     null, "🏆", "#FCE9C8", "#FDDA96", "#F08A24",
     badge = true
-) { open(LeagueActivity::class.java) }
-        
+) { openWithAd(LeagueActivity::class.java) }
         }
         
 
