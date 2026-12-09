@@ -7,6 +7,7 @@ import org.json.JSONObject
 object QBankStore {
     private const val PREFS = "bac1_qbank"
     private const val ITEMS_KEY = "qbank_items_v1"
+    private const val DAILY_CACHE_PREFIX = "daily_qs_"
 
     data class BankEntry(
         val id: String,
@@ -20,7 +21,110 @@ object QBankStore {
         val chosen: String
     )
 
+    data class CachedDailyQuestion(
+        val subject: String,
+        val text: String,
+        val options: List<String>,
+        val correctIndex: Int,
+        val explanation: String
+    )
+
     fun key(text: String): String = text.trim().hashCode().toString()
+
+    // حفظ نسخة من أسئلة يوم معين (بدون إظهار الإجابات للطالب قبل الحل) عشان لو عدى اليوم تتحفظ تلقائي
+    fun cacheDailyQuestions(
+        ctx: Context,
+        date: String,
+        questions: List<CachedDailyQuestion>
+    ) {
+        if (date.isBlank() || questions.isEmpty()) return
+        val arr = JSONArray()
+        questions.forEach { q ->
+            if (q.text.isNotBlank()) {
+                arr.put(
+                    JSONObject().apply {
+                        put("subject", q.subject.trim().ifEmpty { "عام" })
+                        put("text", q.text.trim())
+                        put("options", JSONArray(q.options))
+                        put("correctIndex", q.correctIndex)
+                        put("explanation", q.explanation)
+                    }
+                )
+            }
+        }
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString("$DAILY_CACHE_PREFIX$date", arr.toString())
+            .apply()
+    }
+
+    // أرشفة أي يوم سابق عن تاريخ اليوم الحالي تلقائياً في بنك الأسئلة لو لم يكن محفوظاً
+    fun archivePreviousDays(ctx: Context, todayDate: String) {
+        if (todayDate.isBlank()) return
+        val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val allEntries = p.all
+
+        val cachedDates = allEntries.keys
+            .filter { it.startsWith(DAILY_CACHE_PREFIX) }
+            .map { it.removePrefix(DAILY_CACHE_PREFIX) }
+            .filter { it.isNotBlank() && it != todayDate }
+
+        if (cachedDates.isEmpty()) return
+
+        val itemsArr = loadJsonArray(p.getString(ITEMS_KEY, "[]"))
+        val existingIds = mutableSetOf<String>()
+        for (i in 0 until itemsArr.length()) {
+            val cur = itemsArr.optJSONObject(i) ?: continue
+            val id = cur.optString("id")
+            if (id.isNotBlank()) existingIds.add(id)
+        }
+
+        var modified = false
+        for (day in cachedDates) {
+            val rawDayQs = p.getString("$DAILY_CACHE_PREFIX$day", "[]") ?: "[]"
+            val dayArr = loadJsonArray(rawDayQs)
+            val dayResults = load(ctx, day)
+
+            for (i in 0 until dayArr.length()) {
+                val qObj = dayArr.optJSONObject(i) ?: continue
+                val text = qObj.optString("text").trim()
+                if (text.isEmpty()) continue
+
+                val itemId = "${day}_${key(text)}"
+                if (itemId in existingIds) continue
+
+                val optsJson = qObj.optJSONArray("options") ?: JSONArray()
+                val opts = (0 until optsJson.length()).mapNotNull { idx ->
+                    optsJson.optString(idx).trim().takeIf { it.isNotEmpty() }
+                }
+                val qKey = key(text)
+                val resPair = dayResults[qKey]
+
+                itemsArr.put(
+                    JSONObject().apply {
+                        put("id", itemId)
+                        put("date", day)
+                        put("subject", qObj.optString("subject").trim().ifEmpty { "عام" })
+                        put("text", text)
+                        put("options", JSONArray(opts))
+                        put("correctIndex", qObj.optInt("correctIndex", 0))
+                        put("explanation", qObj.optString("explanation"))
+                        put("correct", resPair?.first ?: false)
+                        put("chosen", resPair?.second ?: "")
+                    }
+                )
+                existingIds.add(itemId)
+                modified = true
+            }
+
+            // مسح كاش اليوم القديم بعد أرشفته لتوفير المساحة
+            p.edit().remove("$DAILY_CACHE_PREFIX$day").apply()
+        }
+
+        if (modified) {
+            p.edit().putString(ITEMS_KEY, itemsArr.toString()).apply()
+        }
+    }
 
     // الدالة القديمة: تحفظ النتيجة لليوم وتحدّث السجل التفصيلي أيضاً لو السؤال موجود
     fun save(ctx: Context, date: String, text: String, correct: Boolean, chosen: String) {
