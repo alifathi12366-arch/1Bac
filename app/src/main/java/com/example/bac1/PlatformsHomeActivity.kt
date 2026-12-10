@@ -203,7 +203,8 @@ class PlatformsHomeActivity : AppCompatActivity() {
         listOf<Triple<String, Class<*>?, (() -> Unit)?>>(
             Triple("🖊️ السبورة الذكية", WhiteboardActivity::class.java, null),
             Triple("🗂️ ملفاتي", TeacherLibraryActivity::class.java, null),
-            Triple("📌 تعليمات", null) { showTeacherInstructionsDialog() }
+            Triple("📌 تعليمات", null) { TeacherGuideActivity.openManual(this) }
+
         ).forEach { (label, cls, action) ->
             val b = Button(this)
             b.isAllCaps = false
