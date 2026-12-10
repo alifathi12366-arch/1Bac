@@ -131,15 +131,51 @@ object JoinUtil {
             .addOnFailureListener { done(false) }
     }
 
-    // لو الطالب اتشال من عند المدرس، مينفعش يفتح صفحته
+        // لو الطالب اتشال من عند المدرس أو اشتراكه خلص، مينفعش يفتح صفحته
     fun requireMember(act: AppCompatActivity, code: String) {
         if (code.isEmpty()) return
-        FirebaseFirestore.getInstance().collection("users")
-            .document(docId(code, identifier(act))).get()
+        val db = FirebaseFirestore.getInstance()
+        val id = docId(code, identifier(act))
+        db.collection("users").document(id).get()
             .addOnSuccessListener { d ->
                 if (!d.exists()) {
                     Toast.makeText(act, "إنت مش مسجّل مع الأستاذ ده", Toast.LENGTH_LONG).show()
                     act.finish()
+                    return@addOnSuccessListener
+                }
+                db.collection("memberAccess").document(id).get()
+                    .addOnSuccessListener { a ->
+                        val until = a.getLong("paidUntil") ?: 0L
+                        if (a.exists() && until > 0L && System.currentTimeMillis() > until) {
+                            showExpired(act, db, code, until)
+                        }
+                    }
+            }
+    }
+
+    private fun showExpired(act: AppCompatActivity, db: FirebaseFirestore, code: String, until: Long) {
+        if (act.isFinishing || act.isDestroyed) return
+        val date = java.text.SimpleDateFormat("yyyy/MM/dd", java.util.Locale.US).format(java.util.Date(until))
+        AlertDialog.Builder(act)
+            .setTitle("⏰ انتهى اشتراكك")
+            .setMessage("اشتراكك في المنصة دي انتهى في $date.\nكلّم المدرس عشان يجدده، وبعدها هتفتح لك تاني تلقائيًا.")
+            .setCancelable(false)
+            .setPositiveButton("💬 تواصل مع المدرس", null)
+            .setNegativeButton("رجوع") { _, _ -> act.finish() }
+            .create().also { dlg ->
+                dlg.show()
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    db.collection("teachers").document(code).get()
+                        .addOnSuccessListener { t ->
+                            var n = (t.getString("whatsapp") ?: "").filter { it.isDigit() }
+                            if (n.isEmpty()) n = (t.getString("phone") ?: "").filter { it.isDigit() }
+                            if (n.startsWith("0")) n = "20" + n.substring(1)
+                            if (n.isEmpty()) {
+                                Toast.makeText(act, "المدرس ما سجّلش رقم واتساب", Toast.LENGTH_SHORT).show()
+                            } else {
+                                act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$n")))
+                            }
+                        }
                 }
             }
     }
