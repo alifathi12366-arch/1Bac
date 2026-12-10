@@ -54,37 +54,52 @@ object LeagueTime {
     const val MATCH_DURATION_MS = 15 * 60 * 1000L       // 15 دقيقة للمباراة
     const val LATE_GRACE_MS = 15 * 60 * 1000L          // مهلة تأخير 15 دقيقة
 
-    fun currentWeekKey(nowMillis: Long = System.currentTimeMillis()): String {
-        val cal = Calendar.getInstance(Locale("ar", "EG")).apply {
+    private val egLocale = Locale("ar", "EG")
+
+    private fun weekCalendar(nowMillis: Long, weekOffset: Int = 0): Calendar {
+        return Calendar.getInstance(egLocale).apply {
             timeInMillis = nowMillis
-            firstDayOfWeek = Calendar.SATURDAY
+            firstDayOfWeek = Calendar.SUNDAY
+            // لو اليوم هو السبت (نهاية الأسبوع المنتهي)، نعتبره نهاية الأسبوع الحالي الذي يبدأ الأحد السابق
+            if (get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY) {
+                add(Calendar.DAY_OF_YEAR, -6)
+            }
+            set(Calendar.DAY_OF_WEEK, Calendar.SUNDAY)
+            add(Calendar.WEEK_OF_YEAR, weekOffset)
+            set(Calendar.HOUR_OF_DAY, 8)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
         }
+    }
+
+    fun currentWeekKey(nowMillis: Long = System.currentTimeMillis()): String {
+        val cal = weekCalendar(nowMillis, 0)
         val year = cal.get(Calendar.YEAR)
         val week = cal.get(Calendar.WEEK_OF_YEAR)
         return "$year-W${week.toString().padStart(2, '0')}"
     }
 
     fun nextWeekKey(nowMillis: Long = System.currentTimeMillis()): String {
-        val cal = Calendar.getInstance(Locale("ar", "EG")).apply {
-            timeInMillis = nowMillis
-            add(Calendar.WEEK_OF_YEAR, 1)
-        }
-        return currentWeekKey(cal.timeInMillis)
+        val cal = weekCalendar(nowMillis, 1)
+        val year = cal.get(Calendar.YEAR)
+        val week = cal.get(Calendar.WEEK_OF_YEAR)
+        return "$year-W${week.toString().padStart(2, '0')}"
     }
 
+    /**
+     * التسجيل في دوري الأسبوع الحالي متاح حتى نهاية يوم السبت (23:59:59).
+     * من بداية يوم الأحد فما بعد يُعتبر تسجيل للأسبوع القادم.
+     */
     fun isRegistrationOpenForCurrentWeek(nowMillis: Long = System.currentTimeMillis()): Boolean {
-        val cal = Calendar.getInstance(Locale("ar", "EG")).apply {
+        val cal = Calendar.getInstance(egLocale).apply {
             timeInMillis = nowMillis
         }
-        // التسجيل للأسبوع الحالي متاح السبت والأحد والاثنين (أول 3 أيام في الأسبوع)
-        return when (cal.get(Calendar.DAY_OF_WEEK)) {
-            Calendar.SATURDAY, Calendar.SUNDAY, Calendar.MONDAY -> true
-            else -> false
-        }
+        return cal.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY
     }
 
     fun isFridayChampionDay(nowMillis: Long = System.currentTimeMillis()): Boolean {
-        val cal = Calendar.getInstance(Locale("ar", "EG")).apply {
+        val cal = Calendar.getInstance(egLocale).apply {
             timeInMillis = nowMillis
         }
         return cal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
@@ -92,7 +107,7 @@ object LeagueTime {
 
     fun formatMatchTime(millis: Long): String {
         if (millis <= 0L) return "غير محدد"
-        val fmt = SimpleDateFormat("EEE d MMM - hh:mm a", Locale("ar", "EG"))
+        val fmt = SimpleDateFormat("EEE d MMM - hh:mm a", egLocale)
         return fmt.format(Date(millis))
     }
 }
