@@ -1,4 +1,3 @@
-
 package com.example.bac1
 
 import android.database.sqlite.SQLiteDatabase
@@ -25,6 +24,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.text.Normalizer
 import java.util.Locale
 
@@ -60,6 +60,7 @@ class EnglishWordsActivity : AppCompatActivity(),
 
     private lateinit var etWord: EditText
     private lateinit var btnTranslate: Button
+    private lateinit var btnSpeakSentence: Button
     private lateinit var progress: ProgressBar
     private lateinit var tvError: TextView
     private lateinit var cardResult: View
@@ -90,6 +91,7 @@ class EnglishWordsActivity : AppCompatActivity(),
 
         etWord = findViewById(R.id.etWord)
         btnTranslate = findViewById(R.id.btnTranslate)
+        btnSpeakSentence = findViewById(R.id.btnSpeakSentence)
         progress = findViewById(R.id.progressWord)
         tvError = findViewById(R.id.tvWordError)
         cardResult = findViewById(R.id.cardResult)
@@ -102,9 +104,7 @@ class EnglishWordsActivity : AppCompatActivity(),
 
         tvSentEn.visibility = View.GONE
         tvSentAr.visibility = View.GONE
-
-        findViewById<Button>(R.id.btnSpeakSentence)
-            .visibility = View.GONE
+        btnSpeakSentence.visibility = View.GONE
 
         btnTranslate.setOnClickListener {
             translate()
@@ -112,8 +112,12 @@ class EnglishWordsActivity : AppCompatActivity(),
 
         findViewById<Button>(R.id.btnSpeakWord)
             .setOnClickListener {
-                current?.let { speak(it.en) }
+                current?.let { speak(it.en.substringBefore("،").trim()) }
             }
+
+        btnSpeakSentence.setOnClickListener {
+            current?.sEn?.takeIf { it.isNotBlank() }?.let { speak(it) }
+        }
 
         findViewById<Button>(R.id.btnSaveWord)
             .setOnClickListener {
@@ -171,12 +175,10 @@ class EnglishWordsActivity : AppCompatActivity(),
                 val dbFile = File(filesDir, DB_NAME)
                 val backupFile = File(filesDir, "$DB_NAME.backup")
 
-                // استرجاع النسخة الاحتياطية عند الحاجة
                 if (!dbFile.exists() && backupFile.exists()) {
                     backupFile.renameTo(dbFile)
                 }
 
-                // إنشاء النسخة الأساسية أول مرة فقط
                 if (!dbFile.exists() || dbFile.length() == 0L) {
                     assets.open(DB_NAME).use { input ->
                         FileOutputStream(dbFile).use { output ->
@@ -185,7 +187,6 @@ class EnglishWordsActivity : AppCompatActivity(),
                     }
                 }
 
-                // فحص النسخة المحلية
                 if (!isValidDictionary(dbFile)) {
                     if (backupFile.exists() &&
                         isValidDictionary(backupFile)
@@ -197,15 +198,12 @@ class EnglishWordsActivity : AppCompatActivity(),
                     }
                 }
 
-                // محاولة تحديث القاموس من GitHub
                 try {
                     checkDictionaryUpdate(dbFile)
                 } catch (e: Exception) {
                     e.printStackTrace()
-                    // الاحتفاظ بالنسخة القديمة عند فشل التحديث
                 }
 
-                // فتح قاعدة البيانات بعد محاولة التحديث
                 db = SQLiteDatabase.openDatabase(
                     dbFile.absolutePath,
                     null,
@@ -267,7 +265,6 @@ class EnglishWordsActivity : AppCompatActivity(),
         val downloadUrl =
             document.getString("downloadUrl") ?: return
 
-        // النسخة الموجودة داخل التطبيق هي الإصدار الأول
         val currentVersion = updatePrefs.getLong(
             "version",
             INITIAL_VERSION
@@ -308,12 +305,10 @@ class EnglishWordsActivity : AppCompatActivity(),
                 connection.disconnect()
             }
 
-            // فحص الملف الجديد قبل اعتماده
             if (!isValidDictionary(tempFile)) {
                 throw Exception("ملف القاموس الجديد غير صالح")
             }
 
-            // حفظ النسخة القديمة
             if (backupFile.exists()) {
                 backupFile.delete()
             }
@@ -322,13 +317,11 @@ class EnglishWordsActivity : AppCompatActivity(),
                 throw Exception("تعذر حفظ النسخة القديمة")
             }
 
-            // استبدال النسخة القديمة بالجديدة
             if (!tempFile.renameTo(dbFile)) {
                 backupFile.renameTo(dbFile)
                 throw Exception("تعذر اعتماد القاموس الجديد")
             }
 
-            // حفظ الإصدار بعد نجاح الاستبدال
             val savedVersion = updatePrefs.edit()
                 .putLong("version", remoteVersion)
                 .commit()
@@ -339,7 +332,6 @@ class EnglishWordsActivity : AppCompatActivity(),
                 throw Exception("تعذر حفظ رقم الإصدار")
             }
 
-            // حذف النسخة الاحتياطية بعد نجاح كل شيء
             backupFile.delete()
 
         } finally {
@@ -529,9 +521,9 @@ class EnglishWordsActivity : AppCompatActivity(),
             .take(MAX_RESULTS)
     }
 
-    // ---------------- تنفيذ الترجمة ----------------
+    // ---------------- تنفيذ الترجمة والجملة ----------------
 
-        private fun limitMeanings(raw: String, maxItems: Int = 2): String {
+    private fun limitMeanings(raw: String, maxItems: Int = 2): String {
         val parts = raw
             .split(Regex("[،؛,/\n|]+"))
             .map { it.trim() }
@@ -543,7 +535,7 @@ class EnglishWordsActivity : AppCompatActivity(),
     private fun fallbackTranslateOnline(query: String, isArabic: Boolean): Word? {
         return try {
             val langPair = if (isArabic) "ar|en" else "en|ar"
-            val encoded = java.net.URLEncoder.encode(query, "UTF-8")
+            val encoded = URLEncoder.encode(query, "UTF-8")
             val urlStr = "https://api.mymemory.translated.net/get?q=$encoded&langpair=$langPair"
             val conn = URL(urlStr).openConnection() as HttpURLConnection
             conn.connectTimeout = 8000
@@ -577,6 +569,43 @@ class EnglishWordsActivity : AppCompatActivity(),
         } catch (e: Exception) {
             e.printStackTrace()
             null
+        }
+    }
+
+    private fun buildExampleSentenceEn(targetWordEn: String): String {
+        val clean = targetWordEn.trim()
+        return "Students use \"$clean\" in everyday English sentences."
+    }
+
+    private fun translateSentenceToArabic(sentenceEn: String): String {
+        return try {
+            val encoded = URLEncoder.encode(sentenceEn, "UTF-8")
+            val urlStr = "https://api.mymemory.translated.net/get?q=$encoded&langpair=en|ar"
+            val conn = URL(urlStr).openConnection() as HttpURLConnection
+            conn.connectTimeout = 7000
+            conn.readTimeout = 7000
+            conn.requestMethod = "GET"
+
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            conn.disconnect()
+
+            val json = JSONObject(body)
+            val translated = json.optJSONObject("responseData")
+                ?.optString("translatedText", "")
+                ?.trim()
+                .orEmpty()
+
+            if (translated.isEmpty() ||
+                translated.equals(sentenceEn, ignoreCase = true) ||
+                translated.contains("MYMEMORY WARNING", ignoreCase = true)
+            ) {
+                ""
+            } else {
+                translated
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            ""
         }
     }
 
@@ -620,7 +649,7 @@ class EnglishWordsActivity : AppCompatActivity(),
                     searchEnglish(query)
                 }
 
-                val word: Word? = if (results.isNotEmpty()) {
+                val baseWord: Word? = if (results.isNotEmpty()) {
                     val englishMeanings = results
                         .map { limitMeanings(it.en, maxItems = 2) }
                         .filter { it.isNotEmpty() }
@@ -641,16 +670,34 @@ class EnglishWordsActivity : AppCompatActivity(),
                     fallbackTranslateOnline(query, isArabic)
                 }
 
+                val finalWord: Word? = if (baseWord != null) {
+                    val wordForSentence = if (!isArabic) {
+                        query
+                    } else {
+                        baseWord.en.substringBefore("،").trim()
+                    }
+
+                    if (wordForSentence.isNotEmpty()) {
+                        val sEn = buildExampleSentenceEn(wordForSentence)
+                        val sAr = translateSentenceToArabic(sEn)
+                        baseWord.copy(sEn = sEn, sAr = sAr)
+                    } else {
+                        baseWord
+                    }
+                } else {
+                    null
+                }
+
                 runOnUiThread {
                     progress.visibility = View.GONE
                     btnTranslate.isEnabled = true
 
-                    if (word == null) {
+                    if (finalWord == null) {
                         showError("مش لاقي الكلمة دي في القاموس")
                         return@runOnUiThread
                     }
 
-                    showWord(word)
+                    showWord(finalWord)
                 }
 
             } catch (e: Exception) {
@@ -665,7 +712,6 @@ class EnglishWordsActivity : AppCompatActivity(),
         }.start()
     }
 
-
     private fun showError(message: String) {
         tvError.text = message
         tvError.visibility = View.VISIBLE
@@ -677,8 +723,22 @@ class EnglishWordsActivity : AppCompatActivity(),
         tvEn.text = word.en
         tvAr.text = word.ar
 
-        tvSentEn.visibility = View.GONE
-        tvSentAr.visibility = View.GONE
+        if (word.sEn.isNotBlank()) {
+            tvSentEn.text = word.sEn
+            tvSentEn.visibility = View.VISIBLE
+            btnSpeakSentence.visibility = View.VISIBLE
+
+            if (word.sAr.isNotBlank()) {
+                tvSentAr.text = word.sAr
+                tvSentAr.visibility = View.VISIBLE
+            } else {
+                tvSentAr.visibility = View.GONE
+            }
+        } else {
+            tvSentEn.visibility = View.GONE
+            tvSentAr.visibility = View.GONE
+            btnSpeakSentence.visibility = View.GONE
+        }
 
         cardResult.visibility = View.VISIBLE
     }
