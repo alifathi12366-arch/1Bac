@@ -15,7 +15,9 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -36,6 +38,8 @@ class PaymentsActivity : AppCompatActivity() {
     private var query = ""
     private var limit = 50
     private var busy = false
+    // اسم الطالب -> معرّف مستنده في users (بيتستخدم في memberAccess)
+    private val accessIds = HashMap<String, String>()
 
     private var summaryBox: LinearLayout? = null
     private var listBox: LinearLayout? = null
@@ -133,7 +137,7 @@ class PaymentsActivity : AppCompatActivity() {
             val now = System.currentTimeMillis()
             if (st == 3) {
                 val d = localDay(now) - localDay(e.paidUntil)
-                sb.append("انتهى $date (من $d ").append(if (d == 1L) "يوم)" else "يوم)")
+                sb.append("انتهى $date (من $d يوم)")
             } else {
                 val d = localDay(e.paidUntil) - localDay(now)
                 sb.append(if (d == 0L) "ينتهي النهاردة ($date)" else "ساري لحد $date (فاضل $d يوم)")
@@ -159,11 +163,15 @@ class PaymentsActivity : AppCompatActivity() {
     }
 
     // ---------- التحميل ----------
-        private fun loadGroups() {
+    private fun loadGroups() {
         db.collection("users").whereEqualTo("joined_teacher_code", code).get()
             .addOnSuccessListener { r ->
-                val names = r.documents.mapNotNull { it.getString("name") }
-                    .map { it.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+                accessIds.clear()
+                r.documents.forEach { d ->
+                    val n = (d.getString("name") ?: "").trim()
+                    if (n.isNotEmpty()) accessIds[n] = d.id
+                }
+                val names = accessIds.keys.sorted()
                 val pn = getSharedPreferences("bac1_prefs", MODE_PRIVATE).getString("platform_name", "") ?: ""
                 groups = listOf(Grp(code, if (pn.isEmpty()) "المنصة الرئيسية" else pn, names))
                 selectGroup(groups[0])
@@ -173,8 +181,7 @@ class PaymentsActivity : AppCompatActivity() {
                 container.addView(tv("💰 متابعة الدفع", 22f, true))
                 container.addView(tv("تعذّر التحميل، تحقق من الإنترنت", 14f))
             }
-        }
-
+    }
 
     private fun docId(g: Grp) = "${code}_${g.id}"
 
@@ -240,13 +247,110 @@ class PaymentsActivity : AppCompatActivity() {
             )
         ).addOnSuccessListener {
             busy = false
+            val old = entries
             entries = next
+            syncAccess(old, next)
             if (okMsg != null) toast(okMsg)
             renderBody()
         }.addOnFailureListener {
             busy = false
             Toast.makeText(this, "فشل الحفظ. لو اشتراكك منتهي جدده الأول", Toast.LENGTH_LONG).show()
         }
+    }
+
+    // ---------- وصول الطلاب (القفل عند الطالب) ----------
+    // بيكتب تاريخ انتهاء كل طالب في مكان الطالب يقدر يقراه
+    private fun syncAccess(old: Map<String, Entry>, next: Map<String, Entry>, manual: Boolean = false) {
+        val now = System.currentTimeMillis()
+        val changes = ArrayList<Pair<String, Long>>()
+        for (nm in (old.keys + next.keys).toSet()) {
+            val o = old[nm]?.paidUntil ?: 0L
+            val w = next[nm]?.paidUntil ?: 0L
+            if (o != w && accessIds.containsKey(nm)) changes.add(Pair(nm, w))
+        }
+        if (changes.isEmpty()) {
+            if (manual) toast("مفيش حاجة تتحدّث")
+            return
+        }
+        val chunks = changes.chunked(400)
+        var left = chunks.size
+        var failed = false
+        for (chunk in chunks) {
+            val batch = db.batch()
+            for ((nm, w) in chunk) {
+                batch.set(
+                    db.collection("memberAccess").document(accessIds[nm]!!),
+                    hashMapOf<String, Any>(
+                        "teacherCode" to code, "studentName" to nm,
+                        "paidUntil" to w, "updatedAt" to now
+                    )
+                )
+            }
+            batch.commit()
+                .addOnFailureListener { failed = true }
+                .addOnCompleteListener {
+                    left -= 1
+                    if (left == 0) {
+                        if (failed) {
+                            Toast.makeText(
+                                this, "⚠️ ما اتحدّثش وصول الطلاب، اتأكد من الـ Rules وجرّب تاني",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        } else if (manual) {
+                            toast("اتحدّث وصول ${changes.size} طالب ✅")
+                        }
+                    }
+                }
+        }
+    }
+
+    // بيشيل الطلاب المنتهي اشتراكهم من المنصة (من غير حظر)
+    private fun removeExpired() {
+        val g = cur ?: return
+        val list = g.students.filter { statusOf(entries[it]) == 3 && accessIds.containsKey(it) }
+        if (list.isEmpty()) {
+            toast("مفيش طلاب منتهي اشتراكهم")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setMessage("تخرّج ${list.size} طالب انتهى اشتراكهم؟ هيتشالوا من المنصة، ومش محظورين، وتقدر تقبلهم تاني بعد التجديد.")
+            .setPositiveButton("إخراج") { _, _ ->
+                val now = System.currentTimeMillis()
+                val chunks = list.chunked(200)
+                var left = chunks.size
+                var done = 0
+                for (chunk in chunks) {
+                    val batch = db.batch()
+                    for (nm in chunk) {
+                        val id = accessIds[nm]!!
+                        batch.delete(db.collection("users").document(id))
+                        batch.set(
+                            db.collection("joinRequests").document(id),
+                            hashMapOf<String, Any>(
+                                "teacherCode" to code, "studentName" to nm,
+                                "identifier" to id.removePrefix("${code}_"),
+                                "status" to "rejected", "decidedAt" to now
+                            ),
+                            SetOptions.merge()
+                        )
+                    }
+                    batch.commit()
+                        .addOnSuccessListener { done += chunk.size }
+                        .addOnCompleteListener {
+                            left -= 1
+                            if (left == 0) {
+                                if (done > 0) {
+                                    db.collection("teachers").document(code)
+                                        .update("studentsCount", FieldValue.increment(-done.toLong()))
+                                }
+                                toast(if (done == list.size) "اتخرّج $done طالب ✅" else "اتخرّج $done من ${list.size}")
+                                loadGroups()
+                            }
+                        }
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
     }
 
     // ---------- العرض ----------
@@ -268,7 +372,7 @@ class PaymentsActivity : AppCompatActivity() {
         container.addView(gb)
 
         if (g.students.isEmpty()) {
-            container.addView(tv("المجموعة دي مفيهاش طلاب لسه.", 14f))
+            container.addView(tv("المنصة دي مفيهاش طلاب لسه.", 14f))
             return
         }
 
@@ -319,6 +423,18 @@ class PaymentsActivity : AppCompatActivity() {
         bulkBtn = bulk
         container.addView(bulk)
         container.addView(tv("زرار التجديد الجماعي بيجدد الطلاب الظاهرين حاليًا بس (حسب البحث والفلتر).", 12f))
+
+        val sync = Button(this)
+        sync.isAllCaps = false
+        sync.text = "🔄 تحديث وصول الطلاب (للتواريخ اللي اتسجّلت قبل كده)"
+        sync.setOnClickListener { syncAccess(emptyMap(), entries, true) }
+        container.addView(sync)
+
+        val kick = Button(this)
+        kick.isAllCaps = false
+        kick.text = "🚪 إخراج المنتهي اشتراكهم من المنصة"
+        kick.setOnClickListener { removeExpired() }
+        container.addView(kick)
 
         val lb = LinearLayout(this)
         lb.orientation = LinearLayout.VERTICAL
