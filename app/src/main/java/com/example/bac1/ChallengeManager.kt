@@ -111,7 +111,8 @@ object ChallengeManager {
 
         db().collection(collectionName).get()
             .addOnSuccessListener { snap ->
-                val collected = mutableListOf<HashMap<String, Any>>()
+                val matched = mutableListOf<HashMap<String, Any>>()
+                val fallbackAll = mutableListOf<HashMap<String, Any>>()
 
                 for (d in snap.documents) {
                     val date = d.id
@@ -123,12 +124,6 @@ object ChallengeManager {
                     for (item in rawList) {
                         val m = item as? Map<*, *> ?: continue
                         val qSubject = ((m["subject"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: docSubject)
-                        val qNorm = normalizeSubject(qSubject)
-                        val matchSubject = isRandom ||
-                            qNorm == targetNorm ||
-                            (qNorm.isNotEmpty() && targetNorm.isNotEmpty() && (qNorm.contains(targetNorm) || targetNorm.contains(qNorm)))
-                        if (!matchSubject) continue
-
                         val text = (m["text"] as? String)?.trim().orEmpty()
                         val opts = (m["options"] as? List<*>)
                             ?.mapNotNull { (it as? String)?.trim()?.takeIf { s -> s.isNotEmpty() } }
@@ -149,23 +144,33 @@ object ChallengeManager {
                             chosen = ""
                         )
 
-                        collected.add(
-                            hashMapOf(
-                                "text" to text,
-                                "options" to opts,
-                                "correctIndex" to cIdx,
-                                "explanation" to exp,
-                                "subject" to qSubject
-                            )
+                        val qMap = hashMapOf<String, Any>(
+                            "text" to text,
+                            "options" to opts,
+                            "correctIndex" to cIdx,
+                            "explanation" to exp,
+                            "subject" to qSubject
                         )
+                        fallbackAll.add(qMap)
+
+                        val qNorm = normalizeSubject(qSubject)
+                        val matchSubject = isRandom ||
+                            qNorm == targetNorm ||
+                            (qNorm.isNotEmpty() && targetNorm.isNotEmpty() && (qNorm.contains(targetNorm) || targetNorm.contains(qNorm)))
+                        if (matchSubject) {
+                            matched.add(qMap)
+                        }
                     }
                 }
 
-                if (collected.isEmpty()) {
+                val combined = (matched.shuffled() + fallbackAll.shuffled())
+                    .distinctBy { (it["text"] as? String)?.trim().orEmpty() }
+
+                if (combined.isEmpty()) {
                     onDone(emptyList())
                 } else {
-                    val limit = requestedCount.coerceIn(1, collected.size)
-                    onDone(collected.shuffled().take(limit))
+                    val limit = requestedCount.coerceIn(1, combined.size)
+                    onDone(combined.take(limit))
                 }
             }
             .addOnFailureListener {
@@ -186,9 +191,24 @@ object ChallengeManager {
         }
         fetchQuestionsFromFirestore(ctx, subject, count) { remote ->
             if (remote.isNotEmpty()) {
-                onReady(remote)
+                val merged = (local + remote)
+                    .distinctBy { (it["text"] as? String)?.trim().orEmpty() }
+                onReady(merged.take(count.coerceAtLeast(1)))
             } else {
-                onReady(local)
+                val anyLocal = QBankStore.getAllEntries(ctx)
+                    .filter { it.text.isNotBlank() && it.options.size >= 2 && it.correctIndex in it.options.indices }
+                    .shuffled()
+                    .take(count.coerceAtLeast(1))
+                    .map { entry ->
+                        hashMapOf<String, Any>(
+                            "text" to entry.text,
+                            "options" to entry.options,
+                            "correctIndex" to entry.correctIndex,
+                            "explanation" to entry.explanation,
+                            "subject" to entry.subject
+                        )
+                    }
+                onReady(anyLocal)
             }
         }
     }
