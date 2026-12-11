@@ -1,9 +1,12 @@
 package com.example.bac1
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.text.InputFilter
 import android.view.View
@@ -17,8 +20,11 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.pm.PackageInfoCompat
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import org.json.JSONObject
+import java.net.URL
 
 class PlatformsHomeActivity : AppCompatActivity() {
 
@@ -32,6 +38,9 @@ class PlatformsHomeActivity : AppCompatActivity() {
     private var tvStatus: TextView? = null
     private var retryBtn: Button? = null
     private var token = 0
+
+    // ضع هنا الرابط المباشر لملف version.json
+    private val versionJsonUrl = "https://YOUR_VERSION_JSON_URL_HERE"
 
     private val palette = listOf(
         "#E3D8FE" to "#D0BCFC", "#D3E8FF" to "#BEDDFD", "#CDF2E5" to "#BDEBE3",
@@ -66,11 +75,55 @@ class PlatformsHomeActivity : AppCompatActivity() {
         container.addView(tv("🏫 منصاتي", 22f, true))
         container.addView(tv("جارٍ التحميل...", 14f))
         secure()
+        checkForUpdate(versionJsonUrl)
     }
 
     override fun onResume() {
         super.onResume()
         if (root.isNotEmpty()) load()
+    }
+
+    private fun currentVersionCode(): Long {
+        return try {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(packageName, 0)
+            }
+            PackageInfoCompat.getLongVersionCode(info)
+        } catch (_: Exception) {
+            1L
+        }
+    }
+
+    private fun checkForUpdate(urlStr: String) {
+        if (urlStr.isBlank() || urlStr.contains("YOUR_VERSION_JSON_URL_HERE")) return
+        Thread {
+            try {
+                val raw = URL(urlStr).openStream().bufferedReader().use { it.readText() }
+                val json = JSONObject(raw)
+                val latestVersion = json.optLong("latestVersion", 0L)
+                val downloadUrl = json.optString("downloadUrl", "").trim()
+
+                if (latestVersion > currentVersionCode() && downloadUrl.isNotEmpty()) {
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        AlertDialog.Builder(this)
+                            .setTitle("🔄 تحديث جديد متاح")
+                            .setMessage("يتوفر إصدار أحدث من التطبيق. قم بالتحديث للحصول على أحدث المزايا.")
+                            .setCancelable(false)
+                            .setPositiveButton("تحديث الآن") { _, _ ->
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)))
+                            }
+                            .setNegativeButton("لاحقًا", null)
+                            .show()
+                    }
+                }
+            } catch (_: Exception) {
+                // تجاهل أخطاء الشبكة أثناء فحص التحديث
+            }
+        }.start()
     }
 
     // ---------- ربط الحساب بالجهاز (بيعرض السبب الحقيقي لو فشل) ----------
