@@ -13,7 +13,6 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.firebase.ai.FirebaseAI
-import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -287,7 +286,7 @@ class AdminQuestionsActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             try {
-                val model = FirebaseAI.getInstance(GenerativeBackend.googleAI())
+                val model = FirebaseAI.getInstance()
                     .generativeModel("gemini-2.5-flash")
                 val response = model.generateContent(prompt)
                 val rawText = response.text
