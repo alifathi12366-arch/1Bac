@@ -14,6 +14,7 @@ object ChallengeManager {
     const val TIMER_SECONDS = 25
     const val SPEED_60_SECONDS = 60
     private const val ROOM_MILLIS = 24L * 60 * 60 * 1000
+    private val DATE_REGEX = Regex("\\d{4}-\\d{2}-\\d{2}")
 
     val FIRST_SEC_SUBJECTS = listOf(
         "اللغة العربية",
@@ -97,6 +98,101 @@ object ChallengeManager {
         }
     }
 
+    private fun fetchQuestionsFromFirestore(
+        ctx: Context,
+        subject: String,
+        requestedCount: Int,
+        onDone: (List<HashMap<String, Any>>) -> Unit
+    ) {
+        val isPrep3 = Grade.isPrep3(ctx)
+        val collectionName = if (isPrep3) "dailyChallenges_prep3" else "dailyChallenges"
+        val isRandom = subject.trim().isEmpty() || normalizeSubject(subject) == normalizeSubject("عشوائي")
+        val targetNorm = normalizeSubject(subject)
+
+        db().collection(collectionName).get()
+            .addOnSuccessListener { snap ->
+                val collected = mutableListOf<HashMap<String, Any>>()
+
+                for (d in snap.documents) {
+                    val date = d.id
+                    if (!DATE_REGEX.matches(date)) continue
+
+                    val docSubject = (d.getString("subject") ?: "").trim().ifEmpty { "عام" }
+                    val rawList = d.get("questions") as? List<*> ?: continue
+
+                    for (item in rawList) {
+                        val m = item as? Map<*, *> ?: continue
+                        val qSubject = ((m["subject"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: docSubject)
+                        val qNorm = normalizeSubject(qSubject)
+                        val matchSubject = isRandom ||
+                            qNorm == targetNorm ||
+                            (qNorm.isNotEmpty() && targetNorm.isNotEmpty() && (qNorm.contains(targetNorm) || targetNorm.contains(qNorm)))
+                        if (!matchSubject) continue
+
+                        val text = (m["text"] as? String)?.trim().orEmpty()
+                        val opts = (m["options"] as? List<*>)
+                            ?.mapNotNull { (it as? String)?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                            ?: emptyList()
+                        val cIdx = (m["correctIndex"] as? Number)?.toInt() ?: -1
+                        if (text.isBlank() || opts.size < 2 || cIdx !in opts.indices) continue
+                        val exp = (m["explanation"] as? String)?.trim().orEmpty()
+
+                        QBankStore.saveFullQuestion(
+                            ctx = ctx,
+                            date = date,
+                            subject = qSubject,
+                            text = text,
+                            options = opts,
+                            correctIndex = cIdx,
+                            explanation = exp,
+                            correct = false,
+                            chosen = ""
+                        )
+
+                        collected.add(
+                            hashMapOf(
+                                "text" to text,
+                                "options" to opts,
+                                "correctIndex" to cIdx,
+                                "explanation" to exp,
+                                "subject" to qSubject
+                            )
+                        )
+                    }
+                }
+
+                if (collected.isEmpty()) {
+                    onDone(emptyList())
+                } else {
+                    val limit = requestedCount.coerceIn(1, collected.size)
+                    onDone(collected.shuffled().take(limit))
+                }
+            }
+            .addOnFailureListener {
+                onDone(emptyList())
+            }
+    }
+
+    private fun resolveRoomQuestions(
+        ctx: Context,
+        subject: String,
+        count: Int,
+        onReady: (List<HashMap<String, Any>>) -> Unit
+    ) {
+        val local = pickBankQuestions(ctx, subject, count)
+        if (local.size >= count || (local.isNotEmpty() && count == 1)) {
+            onReady(local)
+            return
+        }
+        fetchQuestionsFromFirestore(ctx, subject, count) { remote ->
+            if (remote.isNotEmpty()) {
+                onReady(remote)
+            } else {
+                onReady(local)
+            }
+        }
+    }
+
     fun getBalance(studentId: String, onResult: (Int) -> Unit) {
         val ref = db().collection("challengeWallets").document(studentId)
         ref.get().addOnSuccessListener { d ->
@@ -117,46 +213,47 @@ object ChallengeManager {
         count: Int,
         onResult: (code: String?, error: String?) -> Unit
     ) {
-        val qs = pickBankQuestions(ctx, subject, count)
-        if (qs.isEmpty()) {
-            onResult(null, "لا توجد أسئلة كافية في بنك الأسئلة للمادة ($subject)")
-            return
-        }
+        resolveRoomQuestions(ctx, subject, count) { qs ->
+            if (qs.isEmpty()) {
+                onResult(null, "لا توجد أسئلة كافية في بنك الأسئلة للمادة ($subject)")
+                return@resolveRoomQuestions
+            }
 
-        fun attempt(left: Int) {
-            val code = randomCode()
-            val roomRef = db().collection("rooms").document(code)
-            db().runTransaction(Transaction.Function<String> { tx ->
-                val room = tx.get(roomRef)
-                if (room.exists()) fail("collision")
-                val now = System.currentTimeMillis()
-                tx.set(
-                    roomRef,
-                    hashMapOf(
-                        "code" to code,
-                        "ownerId" to studentId,
-                        "ownerName" to studentName,
-                        "gameType" to "speed_60",
-                        "subject" to subject,
-                        "createdAt" to now,
-                        "expiresAt" to now + ROOM_MILLIS,
-                        "maxPlayers" to MAX_PLAYERS,
-                        "timerSeconds" to SPEED_60_SECONDS,
-                        "questionCount" to qs.size,
-                        "questions" to qs,
-                        "players" to listOf(hashMapOf("id" to studentId, "name" to studentName)),
-                        "playerIds" to listOf(studentId)
+            fun attempt(left: Int) {
+                val code = randomCode()
+                val roomRef = db().collection("rooms").document(code)
+                db().runTransaction(Transaction.Function<String> { tx ->
+                    val room = tx.get(roomRef)
+                    if (room.exists()) fail("collision")
+                    val now = System.currentTimeMillis()
+                    tx.set(
+                        roomRef,
+                        hashMapOf(
+                            "code" to code,
+                            "ownerId" to studentId,
+                            "ownerName" to studentName,
+                            "gameType" to "speed_60",
+                            "subject" to subject,
+                            "createdAt" to now,
+                            "expiresAt" to now + ROOM_MILLIS,
+                            "maxPlayers" to MAX_PLAYERS,
+                            "timerSeconds" to SPEED_60_SECONDS,
+                            "questionCount" to qs.size,
+                            "questions" to qs,
+                            "players" to listOf(hashMapOf("id" to studentId, "name" to studentName)),
+                            "playerIds" to listOf(studentId)
+                        )
                     )
-                )
-                code
-            }).addOnSuccessListener { onResult(code, null) }
-                .addOnFailureListener { e ->
-                    val m = e.message ?: ""
-                    if (m.contains("collision") && left > 0) attempt(left - 1)
-                    else onResult(null, "تعذّر إنشاء الغرفة، تحقق من الإنترنت")
-                }
+                    code
+                }).addOnSuccessListener { onResult(code, null) }
+                    .addOnFailureListener { e ->
+                        val m = e.message ?: ""
+                        if (m.contains("collision") && left > 0) attempt(left - 1)
+                        else onResult(null, "تعذّر إنشاء الغرفة، تحقق من الإنترنت")
+                    }
+            }
+            attempt(3)
         }
-        attempt(3)
     }
 
     fun createGeniusRoom(
@@ -167,54 +264,55 @@ object ChallengeManager {
         count: Int,
         onResult: (code: String?, error: String?) -> Unit
     ) {
-        val qs = pickBankQuestions(ctx, subject, count)
-        if (qs.isEmpty()) {
-            onResult(null, "لا توجد أسئلة كافية في بنك الأسئلة للمادة ($subject)")
-            return
-        }
+        resolveRoomQuestions(ctx, subject, count) { qs ->
+            if (qs.isEmpty()) {
+                onResult(null, "لا توجد أسئلة كافية في بنك الأسئلة للمادة ($subject)")
+                return@resolveRoomQuestions
+            }
 
-        fun attempt(left: Int) {
-            val code = randomCode()
-            val roomRef = db().collection("rooms").document(code)
-            db().runTransaction(Transaction.Function<String> { tx ->
-                val room = tx.get(roomRef)
-                if (room.exists()) fail("collision")
-                val now = System.currentTimeMillis()
-                tx.set(
-                    roomRef,
-                    hashMapOf(
-                        "code" to code,
-                        "ownerId" to studentId,
-                        "ownerName" to studentName,
-                        "gameType" to "genius",
-                        "subject" to subject,
-                        "createdAt" to now,
-                        "expiresAt" to now + ROOM_MILLIS,
-                        "maxPlayers" to MAX_PLAYERS,
-                        "timerSeconds" to 3,
-                        "questionCount" to qs.size,
-                        "questions" to qs,
-                        "players" to listOf(hashMapOf("id" to studentId, "name" to studentName)),
-                        "playerIds" to listOf(studentId),
-                        "geniusIndex" to 0,
-                        "buzzerId" to "",
-                        "buzzerName" to "",
-                        "buzzerAtMs" to 0L,
-                        "triedIds" to emptyList<String>(),
-                        "revealColor" to "",
-                        "revealOptIndex" to -1,
-                        "geniusFinished" to false
+            fun attempt(left: Int) {
+                val code = randomCode()
+                val roomRef = db().collection("rooms").document(code)
+                db().runTransaction(Transaction.Function<String> { tx ->
+                    val room = tx.get(roomRef)
+                    if (room.exists()) fail("collision")
+                    val now = System.currentTimeMillis()
+                    tx.set(
+                        roomRef,
+                        hashMapOf(
+                            "code" to code,
+                            "ownerId" to studentId,
+                            "ownerName" to studentName,
+                            "gameType" to "genius",
+                            "subject" to subject,
+                            "createdAt" to now,
+                            "expiresAt" to now + ROOM_MILLIS,
+                            "maxPlayers" to MAX_PLAYERS,
+                            "timerSeconds" to 3,
+                            "questionCount" to qs.size,
+                            "questions" to qs,
+                            "players" to listOf(hashMapOf("id" to studentId, "name" to studentName)),
+                            "playerIds" to listOf(studentId),
+                            "geniusIndex" to 0,
+                            "buzzerId" to "",
+                            "buzzerName" to "",
+                            "buzzerAtMs" to 0L,
+                            "triedIds" to emptyList<String>(),
+                            "revealColor" to "",
+                            "revealOptIndex" to -1,
+                            "geniusFinished" to false
+                        )
                     )
-                )
-                code
-            }).addOnSuccessListener { onResult(code, null) }
-                .addOnFailureListener { e ->
-                    val m = e.message ?: ""
-                    if (m.contains("collision") && left > 0) attempt(left - 1)
-                    else onResult(null, "تعذّر إنشاء الغرفة، تحقق من الإنترنت")
-                }
+                    code
+                }).addOnSuccessListener { onResult(code, null) }
+                    .addOnFailureListener { e ->
+                        val m = e.message ?: ""
+                        if (m.contains("collision") && left > 0) attempt(left - 1)
+                        else onResult(null, "تعذّر إنشاء الغرفة، تحقق من الإنترنت")
+                    }
+            }
+            attempt(3)
         }
-        attempt(3)
     }
 
     fun joinRoom(
