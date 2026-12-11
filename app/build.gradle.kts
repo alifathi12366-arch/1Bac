@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.bac1"
         minSdk = 24
         targetSdk = 35
-        versionCode = 11
-        versionName = "5.0"
+        versionCode = 12
+        versionName = "6.0"
 
         // المفتاح اتشال من التطبيق: الذكاء الاصطناعي بقى عن طريق Firebase AI Logic
         buildConfigField("String", "GEMINI_API_KEY", "\"\"")
