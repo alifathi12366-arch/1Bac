@@ -11,6 +11,7 @@ object LeagueManager {
     private const val PREFS_LEAGUE = "bac1_league_prefs"
     private const val KEY_SEEN_QUESTIONS = "seen_league_questions"
     private const val KEY_CELEBRATED_WEEK = "celebrated_champion_week"
+    private val DATE_REGEX = Regex("\\d{4}-\\d{2}-\\d{2}")
 
     private val db: FirebaseFirestore by lazy { FirebaseFirestore.getInstance() }
 
@@ -158,7 +159,7 @@ object LeagueManager {
             .addOnFailureListener { e -> onDone(false, e.message) }
     }
 
-    // ---------------- سحب 10 أسئلة عشوائية من بنك الطالب بدون تكرار ----------------
+    // ---------------- سحب أسئلة الدوري من البنك المحلي و Firestore مع تعويض تلقائي ----------------
 
     fun fetchMatchQuestions(
         ctx: Context,
@@ -185,16 +186,79 @@ object LeagueManager {
             }
         }
 
-        if (studentQuestions.size >= count) {
-            var unseen = studentQuestions.filterNot { seenSet.contains(it.id) }
-            if (unseen.size < count) {
-                seenSet.clear()
-                unseen = studentQuestions
+        fun finalizeSelection(pool: List<LeagueQuestion>) {
+            val distinctPool = pool.distinctBy { it.text.trim().lowercase() }
+            if (distinctPool.isEmpty()) {
+                onResult(emptyList(), "لا توجد أسئلة كافية في بنك الأسئلة حالياً")
+                return
             }
-            val picked = unseen.shuffled().take(count)
+
+            var unseen = distinctPool.filterNot { seenSet.contains(it.id) }
+            val targetSize = min(count, distinctPool.size)
+            if (unseen.size < targetSize) {
+                seenSet.clear()
+                unseen = distinctPool
+            }
+
+            val picked = unseen.shuffled().take(targetSize)
             picked.forEach { seenSet.add(it.id) }
             prefs.edit().putStringSet(KEY_SEEN_QUESTIONS, seenSet.toList().takeLast(150).toSet()).apply()
             onResult(picked, null)
+        }
+
+        fun fetchDailyFallback(currentPool: List<LeagueQuestion>) {
+            val collectionName = if (Grade.isPrep3(ctx)) "dailyChallenges_prep3" else "dailyChallenges"
+            db.collection(collectionName).get()
+                .addOnSuccessListener { snap ->
+                    val dailyQs = mutableListOf<LeagueQuestion>()
+                    for (d in snap.documents) {
+                        val date = d.id
+                        if (!DATE_REGEX.matches(date)) continue
+                        val docSubject = (d.getString("subject") ?: "").trim().ifEmpty { "عام" }
+                        val rawList = d.get("questions") as? List<*> ?: continue
+                        for (item in rawList) {
+                            val m = item as? Map<*, *> ?: continue
+                            val qSubject = ((m["subject"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: docSubject)
+                            val text = (m["text"] as? String)?.trim().orEmpty()
+                            val opts = (m["options"] as? List<*>)
+                                ?.mapNotNull { (it as? String)?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                                ?: emptyList()
+                            val cIdx = (m["correctIndex"] as? Number)?.toInt() ?: -1
+                            if (text.isBlank() || opts.size < 2 || cIdx !in opts.indices) continue
+                            val exp = (m["explanation"] as? String)?.trim().orEmpty()
+
+                            QBankStore.saveFullQuestion(
+                                ctx = ctx,
+                                date = date,
+                                subject = qSubject,
+                                text = text,
+                                options = opts.take(4),
+                                correctIndex = cIdx,
+                                explanation = exp,
+                                correct = false,
+                                chosen = ""
+                            )
+
+                            dailyQs.add(
+                                LeagueQuestion(
+                                    id = "${date}_${QBankStore.key(text)}",
+                                    text = text,
+                                    options = opts.take(4),
+                                    correctIndex = cIdx,
+                                    subjectOrTag = qSubject
+                                )
+                            )
+                        }
+                    }
+                    finalizeSelection(currentPool + dailyQs)
+                }
+                .addOnFailureListener {
+                    finalizeSelection(currentPool)
+                }
+        }
+
+        if (studentQuestions.size >= count) {
+            finalizeSelection(studentQuestions)
             return
         }
 
@@ -222,33 +286,15 @@ object LeagueManager {
                     }
                 }
 
-                val combined = (studentQuestions + bankQuestions)
-                    .distinctBy { it.text.trim().lowercase() }
-
-                if (combined.isEmpty()) {
-                    onResult(emptyList(), "لا توجد أسئلة كافية في بنك الأسئلة حالياً")
-                    return@addOnSuccessListener
+                val combined = studentQuestions + bankQuestions
+                if (combined.size >= count) {
+                    finalizeSelection(combined)
+                } else {
+                    fetchDailyFallback(combined)
                 }
-
-                var unseen = combined.filterNot { seenSet.contains(it.id) }
-                if (unseen.size < min(count, combined.size)) {
-                    seenSet.clear()
-                    unseen = combined
-                }
-
-                val picked = unseen.shuffled().take(min(count, unseen.size))
-                picked.forEach { seenSet.add(it.id) }
-                prefs.edit().putStringSet(KEY_SEEN_QUESTIONS, seenSet.toList().takeLast(150).toSet()).apply()
-
-                onResult(picked, null)
             }
             .addOnFailureListener {
-                if (studentQuestions.isNotEmpty()) {
-                    val picked = studentQuestions.shuffled().take(studentQuestions.size)
-                    onResult(picked, null)
-                } else {
-                    onResult(emptyList(), "تعذّر سحب الأسئلة من بنك الأسئلة")
-                }
+                fetchDailyFallback(studentQuestions)
             }
     }
 
