@@ -11,12 +11,12 @@ import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.google.firebase.ai.FirebaseAI
+import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.launch
 import org.json.JSONArray
-import org.json.JSONObject
-import java.io.OutputStreamWriter
-import java.net.HttpURLConnection
-import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -271,13 +271,6 @@ class AdminQuestionsActivity : AppCompatActivity() {
         subject: String,
         onDone: (List<DraftQuestion>?, String?) -> Unit
     ) {
-        val apiKey = getSharedPreferences("bac1_prefs", MODE_PRIVATE)
-            .getString("gemini_api_key", "")?.trim().orEmpty()
-        if (apiKey.isEmpty()) {
-            onDone(null, "أضف مفتاح gemini_api_key في إعدادات التطبيق أولاً")
-            return
-        }
-
         val stageText = if (col == "dailyChallenges_prep3") "الصف الثالث الإعدادي (منهج مصر)" else "الصف الأول الثانوي"
         val prompt = """
             أنشئ 5 أسئلة اختيار من متعدد دقيقة لمادة "$subject" لطلاب $stageText.
@@ -292,42 +285,26 @@ class AdminQuestionsActivity : AppCompatActivity() {
             ]
         """.trimIndent()
 
-        Thread {
+        lifecycleScope.launch {
             try {
-                val endpoint = "[https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey](https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey)"
-                val url = URL(endpoint)
-                val conn = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                    doOutput = true
-                    connectTimeout = 20000
-                    readTimeout = 25000
-                }
-                val body = JSONObject().apply {
-                    put("contents", JSONArray().put(JSONObject().apply {
-                        put("parts", JSONArray().put(JSONObject().put("text", prompt)))
-                    }))
-                }.toString()
-
-                OutputStreamWriter(conn.outputStream, "UTF-8").use { it.write(body) }
-                if (conn.responseCode !in 200..299) {
-                    onDone(null, "خطأ من خدمة الذكاء الاصطناعي (${conn.responseCode})")
-                    return@Thread
-                }
-                val rawResp = conn.inputStream.bufferedReader().use { it.readText() }
-                val root = JSONObject(rawResp)
-                val textOut = root.optJSONArray("candidates")
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("content")
-                    ?.optJSONArray("parts")
-                    ?.optJSONObject(0)
-                    ?.optString("text")
+                val model = FirebaseAI.getInstance(GenerativeBackend.googleAI())
+                    .generativeModel("gemini-2.5-flash")
+                val response = model.generateContent(prompt)
+                val rawText = response.text
                     .orEmpty()
                     .replace("```json", "")
                     .replace("```", "")
                     .trim()
 
-                val arr = JSONArray(textOut)
+                val jsonStart = rawText.indexOf('[')
+                val jsonEnd = rawText.lastIndexOf(']')
+                val jsonSlice = if (jsonStart != -1 && jsonEnd != -1 && jsonEnd >= jsonStart) {
+                    rawText.substring(jsonStart, jsonEnd + 1)
+                } else {
+                    rawText
+                }
+
+                val arr = JSONArray(jsonSlice)
                 val list = mutableListOf<DraftQuestion>()
                 for (i in 0 until minOf(5, arr.length())) {
                     val obj = arr.optJSONObject(i) ?: continue
@@ -339,12 +316,15 @@ class AdminQuestionsActivity : AppCompatActivity() {
                     val exp = obj.optString("explanation").trim()
                     list.add(DraftQuestion(qText, opts, cIdx, exp))
                 }
-                if (list.isEmpty()) onDone(null, "لم يتم استخراج أسئلة صالحة من الرد")
-                else onDone(list, null)
+                if (list.isEmpty()) {
+                    onDone(null, "لم يتم استخراج أسئلة صالحة من الرد")
+                } else {
+                    onDone(list, null)
+                }
             } catch (e: Exception) {
                 onDone(null, e.message ?: "تعذّر الاتصال بخدمة الذكاء الاصطناعي")
             }
-        }.start()
+        }
     }
 
     private fun loadExisting() {
